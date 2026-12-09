@@ -295,11 +295,16 @@ _running_mark = None
 
 def mark_running():
     """Hold a named mark while a FamilyCut window is open; the installer and uninstaller see it (AppMutex) and ask
-    for FamilyCut to be closed first, so no file is in use while they work."""
+    for FamilyCut to be closed first, so no file is in use while they work. Also gives the window its own taskbar
+    button (with FamilyCut's icon) instead of Python's."""
     global _running_mark
     if os.name == "nt" and _running_mark is None:
         import ctypes
         _running_mark = ctypes.windll.kernel32.CreateMutexW(None, False, APP_MUTEX)
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("SevynTech.FamilyCut")
+        except Exception:
+            pass
 
 
 SETTINGS = HERE / "familycut_settings.json"
