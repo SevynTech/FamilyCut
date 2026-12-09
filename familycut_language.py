@@ -1,0 +1,165 @@
+"""familycut_language - the movie's language cleaned by ProfMute, in ProfMute's own window.
+
+FamilyCut opens ProfMute (profmute_gui.py --familycut <request>) with the movie filled in. The user sees all of
+ProfMute's settings and presses Start there; ProfMute listens, asks about the words it is not sure of, and shows the
+transcript to check, with FamilyCut's word swaps (dialogue flags set to "Replace a word" / "Mute a word") already in
+it on the words Whisper heard. Nothing is written then: ProfMute hands back its saved analysis and the command
+that writes the clean sound from it, kept in the results as "language", and FamilyCut runs that command when it
+makes the family copy.
+
+The analysis, its Play clips and that later write live in FamilyCut's work folder (work\\<movie>-<hash>\\), not
+next to the movie, so nothing lands in a Plex library.
+"""
+import hashlib
+import json
+import os
+import subprocess
+import time
+from pathlib import Path
+
+import familycut as fc
+
+WORK = fc.HERE / "work"
+
+
+def profmute_python(pm):
+    for p in (pm / ".venv" / "Scripts" / "python.exe", pm / ".venv" / "bin" / "python"):
+        if p.exists():
+            return p
+    return None
+
+
+def word_changes(data, cues):
+    """The dialogue flags set to replace or mute a word: -> ([{"flag", "cue", "words": (first, last), "text",
+    "say"}], [(flag, why left out)])."""
+    out, skipped = [], []
+    for f in data["flags"]:
+        d = data["decisions"].get(str(f["id"])) or {}
+        act = d.get("action")
+        if act not in ("replace", "mute"):
+            continue
+        if f["kind"] != "dialogue" or not d.get("words") or f.get("cue") is None or f["cue"] >= len(cues):
+            skipped.append((f, "no word was chosen in the line"))
+            continue
+        if act == "replace" and not (d.get("say") or "").strip():
+            skipped.append((f, "no word to say was typed"))
+            continue
+        a, b = d["words"]
+        out.append({"flag": f, "cue": f["cue"], "words": (a, b), "text": " ".join(cues[f["cue"]][2].split()[a:b + 1]),
+                    "say": (d.get("say") or "").strip() if act == "replace" else ""})
+    return out, skipped
+
+
+def work_dir(movie):
+    movie = Path(movie)
+    key = hashlib.sha1(os.path.normcase(os.path.abspath(movie)).encode()).hexdigest()[:8]
+    return WORK / f"{movie.stem[:40]}-{key}"
+
+
+def seeds(data):
+    """FamilyCut's word swaps for ProfMute: the dialogue flags set to replace or mute a word, each with the line's
+    time on the movie and roughly where in the line the word is said. -> ([seed], [(flag, why left out)])"""
+    cues = fc.cues_of(data)
+    changes, skipped = word_changes(data, cues)
+    out = []
+    for c in changes:
+        s, e, line = cues[c["cue"]]
+        n = max(1, len(line.split()))
+        out.append({"start": round(s, 3), "end": round(e, 3), "words": c["text"], "say": c["say"],
+                    "near": round(s + (e - s) * (c["words"][0] + 0.5) / n, 3), "flag": str(c["flag"]["id"])})
+    return out, skipped
+
+
+def open_profmute(results, data):
+    """Open ProfMute's window for this movie. -> (process, result file) or raises RuntimeError with what is wrong."""
+    pm = fc.find_profmute()
+    py = profmute_python(pm) if pm else None
+    if not py:
+        raise RuntimeError("ProfMute was not found. It cleans the language and comes with FamilyCut; install it "
+                           "again, or set PROFMUTE_DIR to its folder.")
+    gui = pm / "profmute_gui.py"
+    if "--familycut" not in gui.read_text(encoding="utf-8", errors="replace"):
+        raise RuntimeError(f"The ProfMute in {pm} is too old to work with FamilyCut. Update ProfMute.")
+    pyw = py.with_name("pythonw.exe")
+    movie = Path(data["movie"])
+    work = work_dir(movie)
+    work.mkdir(parents=True, exist_ok=True)
+    result = work / "language-result.json"
+    result.unlink(missing_ok=True)
+    out = work / "clean-sound.mkv"
+    for old in (out, work / "clean-sound.en.srt"):     # ProfMute would ask before replacing them
+        old.unlink(missing_ok=True)
+    seed, _ = seeds(data)
+    request = {"movie": str(movie), "srt": data.get("srt") or "", "title": movie.name,
+               "review": str(work / "language-review.json"), "out": str(out),
+               "out_srt": str(work / "clean-sound.en.srt"), "seed": seed, "result": str(result)}
+    req = work / "language-request.json"
+    req.write_text(json.dumps(request, indent=1), encoding="utf-8")
+    proc = subprocess.Popen([str(pyw if pyw.exists() else py), str(gui), "--familycut", str(req)], cwd=str(pm),
+                            creationflags=fc.NO_WINDOW)
+    return proc, result
+
+
+def take_result(results, data, result):
+    """After ProfMute's window closed: keep its answer in the results. -> the "language" entry, or None when the
+    transcript was not finished (nothing changes then)."""
+    try:
+        r = json.loads(Path(result).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    data["language"] = {"review": r["review"], "write_cmd": r["write_cmd"], "speak": r.get("speak", False),
+                        "spots": r.get("spots", 0), "said": r.get("said", 0), "profmute": r.get("profmute"),
+                        "seeded": r.get("seeded", []), "when": time.strftime("%Y-%m-%d %H:%M")}
+    fc.save(results, data)
+    Path(result).unlink(missing_ok=True)     # taken: not again at the next start
+    return data["language"]
+
+
+def write_sound(results, data, say=print):
+    """ProfMute writes the movie's cleaned sound from the checked analysis (--sound-only: the cleaned track alone,
+    lossless, sample for sample on the movie's sound), or the one written for the last copy is used again when
+    nothing changed since. -> (sound file, or None when ProfMute found nothing to clean; ProfMute's clean subtitle
+    file or None). Raises RuntimeError when ProfMute fails: a copy with the swearing still in is not made quietly."""
+    lang = data["language"]
+    review, cmd = Path(lang["review"]), list(lang["write_cmd"])
+    if not review.exists():
+        raise RuntimeError("ProfMute's check of this movie's language is gone from FamilyCut's work folder. Press "
+                           "\"Clean the language (ProfMute)...\" again.")
+    sound = Path(cmd[cmd.index("--out") + 1])
+    subs = Path(cmd[cmd.index("--out-srt") + 1]) if "--out-srt" in cmd else None
+    key = f"{review.stat().st_mtime_ns}|{hashlib.sha1(json.dumps(cmd).encode()).hexdigest()[:12]}"
+    if lang.get("written") == key and (sound.exists() or lang.get("nothing")):
+        say("  The cleaned sound from last time is used again (nothing changed since).")
+    else:
+        for old in (sound, subs):
+            if old:
+                old.unlink(missing_ok=True)
+        log = sound.with_name("clean-sound.log")
+        say("  ProfMute writes the cleaned sound (a few minutes; longer when it speaks clean words)...")
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+        tail = []
+        with open(log, "w", encoding="utf-8") as f:
+            p = subprocess.Popen(cmd + ["--sound-only"], cwd=str(Path(cmd[2]).parent), stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                 errors="replace", env=env, creationflags=fc.NO_WINDOW)
+            for line in p.stdout:
+                f.write(line)
+                line = line.rstrip()
+                tail = (tail + [line])[-8:]
+                if line.startswith(("Found ", "    said", "    Speaking", "    The voice model")) or "failed" in line:
+                    say("    " + line.strip())
+            code = p.wait()
+        if code:
+            raise RuntimeError("ProfMute could not write the cleaned sound (see " + str(log) + "):\n" + "\n".join(tail))
+        lang["written"], lang["nothing"] = key, not sound.exists()
+        fc.save(results, data)
+    return (sound if sound.exists() else None), (subs if subs and subs.exists() else None)
+
+
+def summary(data):
+    """One line for the review screen about the language."""
+    lang = data.get("language")
+    if not lang:
+        return "Language: not cleaned yet."
+    said = f", {lang['said']} said in the actor's voice" if lang.get("said") else ""
+    return f"Language: checked in ProfMute {lang['when']} - {lang['spots']} spot(s) to clean{said}."

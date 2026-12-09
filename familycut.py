@@ -1,0 +1,415 @@
+"""familycut - the shared core: a movie's results (what the scans flagged, and your decisions), subtitles, shot
+changes, and the default cut for each flag. The review screen is familycut_gui.py.
+
+A movie's results live in one JSON file, <name>.familycut.json:
+  {"movie", "srt", "frames_dir", "frame_step", "duration", "flag_options" (the Settings choices it was scanned with),
+   "flags": [{"id", "kind": "visual" | "dialogue", "start", "end", "reasons": [...],
+              "frames": [{"t", "file", "why", "note"}] (visual), "cue", "text" (dialogue),
+              "shots": [times of shot changes near it], "cut": [start, end] (the suggested cut)}],
+   "decisions": {"<id>": {"action": "cut" | "replace" | "mute" | "leave", "cut": [start, end],
+                          "words": [first, last] (word numbers in the line), "say": "spouse"}}}
+Nothing here changes the movie; cutting comes later.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+SHOT_SCORE = 0.3             # ffmpeg's scene-change score above which a frame starts a new shot (measured on frames
+                             # with their brightness evened out first: dark scenes hide their cuts otherwise)
+MIN_SHOT = 0.3               # "shot changes" closer together than this (s) are a flash: only the first counts
+SHOT_REACH = 60.0            # shot changes are looked for this far around each flag (seconds)
+ACTIONS = ("cut", "replace", "mute", "leave")
+FADES = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0)   # sound fade lengths to choose from, per cut (s): out
+DEFAULT_FADE = 1.0           # before the cut and back in after it, linear. The picture cuts straight across, on a
+                             # shot change; the sound jumping would be jarring.
+STEPS = (0.1, 0.5, 1.0)      # seconds an end of the cut can be moved per click
+
+
+def fade_of(decision):
+    """The sound fade (s) a cut uses: the one chosen for it, or the default."""
+    return float(decision.get("fade", DEFAULT_FADE))
+
+
+def tool(name):
+    """ffmpeg, ffprobe or ffplay: from PATH, else next to ffmpeg."""
+    found = shutil.which(name)
+    if found:
+        return found
+    ff = shutil.which("ffmpeg")
+    if ff and (Path(ff).parent / f"{name}.exe").exists():
+        return str(Path(ff).parent / f"{name}.exe")
+    raise FileNotFoundError(f"{name} not found; install ffmpeg (it comes with ffplay and ffprobe)")
+
+
+def stamp(t, tenths=False):
+    t = max(0.0, t)
+    s = f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{int(t % 60):02d}"
+    return s + f".{int(t * 10) % 10}" if tenths else s
+
+
+def parse_srt(text):
+    """-> [(start, end, text)], text on one line, tags removed."""
+    cues = []
+    for block in re.split(r"\n\s*\n", text.replace("\r", "").strip()):
+        lines = block.split("\n")
+        for i, line in enumerate(lines):
+            m = re.match(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)", line)
+            if m:
+                g = [int(x) for x in m.groups()]
+                words = re.sub(r"<[^>]+>", "", " ".join(l.strip() for l in lines[i + 1:] if l.strip()))
+                if words:
+                    cues.append((g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000,
+                                 g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000, words))
+                break
+    return cues
+
+
+def read_srt(path):
+    return parse_srt(Path(path).read_text(encoding="utf-8-sig", errors="replace")) if path else []
+
+
+TIMING_REACH = 15.0          # subtitles are looked for up to this far early or late (s)
+TIMING_WINDOW = 1200.0       # measured in stretches this long (s), half overlapping, to see a drift too
+
+
+def audio_layout(movie, index=0):
+    """-> (channels, layout name) of an audio stream."""
+    out = subprocess.run([tool("ffprobe"), "-v", "error", "-select_streams", f"a:{index}", "-show_entries",
+                          "stream=channels,channel_layout", "-of", "json", str(movie)],
+                         capture_output=True, text=True, creationflags=NO_WINDOW)
+    s = (json.loads(out.stdout or "{}").get("streams") or [{}])[0]
+    return int(s.get("channels") or 0), s.get("channel_layout") or ""
+
+
+def subtitle_timing(movie, cues, say=print):
+    """How far the subtitles are off the sound, measured: when someone speaks, the voice is loud in the dialogue
+    channel (the centre of a surround track, else the whole track), and a line should be on screen. The loudness
+    of the voice band is compared with the times lines are shown, for every shift up to TIMING_REACH, in
+    stretches through the movie; a straight line through the stretches' shifts gives an offset and a drift
+    (subtitles made for a slightly different speed of the movie).
+    -> {"offset": s, "drift": per s, "stretches": [[middle, shift, sureness]], "sure": bool}
+       subtitle time = movie time * (1 + drift) + offset"""
+    import numpy as np
+    channels, layout = audio_layout(movie)
+    voice = "pan=mono|c0=FC" if "FC" in layout.upper() or channels == 6 else "pan=mono|c0=0.5*c0+0.5*c1"
+    if channels == 1:
+        voice = "anull"
+    say("Measuring the subtitle timing (listening to the dialogue channel)...")
+    out = subprocess.run([tool("ffmpeg"), "-v", "error", "-i", str(movie), "-map", "0:a:0", "-af",
+                          f"{voice},highpass=f=250,lowpass=f=3500,aresample=8000", "-f", "s16le", "-ac", "1",
+                          "-ar", "8000", "-"], capture_output=True, creationflags=NO_WINDOW)
+    pcm = np.frombuffer(out.stdout, dtype=np.int16).astype(np.float32)
+    step = 800                                                   # 10 measurements a second
+    n = len(pcm) // step
+    loud = np.log10(np.sqrt(np.mean(pcm[:n * step].reshape(n, step) ** 2, axis=1)) + 1.0)
+    shown = np.zeros(n, dtype=np.float32)
+    for s, e, _ in cues:
+        shown[max(0, int(s * 10)):max(0, min(n, int(e * 10)))] = 1.0
+    reach, win = int(TIMING_REACH * 10), int(TIMING_WINDOW * 10)
+    stretches = []
+    for a in range(reach, n - win - reach, win // 2):
+        x = loud[a:a + win] - loud[a:a + win].mean()
+        if shown[a:a + win].sum() < 300:                          # under 30 s of lines in it: nothing to go by
+            continue
+        scores = np.array([np.dot(x, shown[a + d:a + d + win] - shown[a + d:a + d + win].mean())
+                           for d in range(-reach, reach + 1)])
+        best = int(scores.argmax())
+        sure = float((scores[best] - np.median(scores)) / (scores.std() + 1e-9))
+        stretches.append([(a + win / 2) / 10, (best - reach) / 10, round(sure, 2)])
+    good = [s for s in stretches if s[2] >= 3.0]
+    if len(good) < 2:
+        return {"offset": 0.0, "drift": 0.0, "stretches": stretches, "sure": False}
+    t, d = np.array([s[0] for s in good]), np.array([s[1] for s in good])
+    for _ in range(2):                                           # a straight line, ignoring stretches far off it
+        k, o = np.polyfit(t, d, 1)
+        keep = np.abs(d - (o + k * t)) <= 0.5
+        if keep.sum() >= 2:
+            t, d = t[keep], d[keep]
+    k, o = np.polyfit(t, d, 1)
+    return {"offset": round(float(o), 3), "drift": float(k), "stretches": stretches, "sure": True}
+
+
+def movie_time(t, timing):
+    """A subtitle time moved onto the movie's own time (see subtitle_timing)."""
+    if not timing or not timing.get("sure"):
+        return t
+    return (t - timing["offset"]) / (1 + timing["drift"])
+
+
+def fix_cues(cues, timing):
+    """Subtitle lines moved onto the movie's own time."""
+    return [(movie_time(s, timing), movie_time(e, timing), text) for s, e, text in cues]
+
+
+def cues_of(data):
+    """A movie's subtitle lines, on the movie's own time (results made before the timing was measured: as they are)."""
+    return fix_cues(read_srt(data.get("srt")), data.get("srt_timing"))
+
+
+def duration(movie):
+    out = subprocess.run([tool("ffprobe"), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                          str(movie)], capture_output=True, text=True, creationflags=NO_WINDOW)
+    return float(out.stdout.strip() or 0)
+
+
+def shot_changes(movie, a, b):
+    """Times (s) where a new shot starts between a and b, found by ffmpeg's scene-change score. Checked by eye on a dark
+    minute of Eternals: 19 of 20 found were real cuts (plain scene scores found 0 there)."""
+    a = max(0.0, a)
+    out = subprocess.run([tool("ffmpeg"), "-hide_banner", "-nostats", "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}",
+                          "-i", str(movie), "-an", "-sn",
+                          "-vf", f"scale=160:-2,histeq=strength=0.5,select='gt(scene,{SHOT_SCORE})',"
+                                 "metadata=print:file=-",
+                          "-f", "null", "-"], capture_output=True, text=True, creationflags=NO_WINDOW)
+    shots = []
+    for t in re.findall(r"pts_time:([\d.]+)", out.stdout):
+        t = round(a + float(t), 3)
+        if not shots or t - shots[-1] >= MIN_SHOT:      # a flash (muzzle, lightning) is not a new shot
+            shots.append(t)
+    return shots
+
+
+def flag_id(flag):
+    """A flag's id: its kind and start time ("v1809.0"), so it stays the same when other flags come or go."""
+    return f"{flag['kind'][0]}{flag['start']:.1f}"
+
+
+def suggest_cut(flag, step):
+    """The cut a flag starts with: from a shot change to a shot change. A visual flag's content began somewhere
+    after the last unflagged frame (one step before its first flagged frame) and ended before the next one, so the
+    cut snaps to a shot change inside those windows (the widest choice: it is better to cut a moment too much than to
+    leave a bit in), or falls in the middle of the window when there is none. A dialogue flag snaps to the shot
+    changes around its line."""
+    shots = flag.get("shots", [])
+    s, e = flag["start"], flag["end"]
+    if flag["kind"] == "visual":
+        first = [t for t in shots if s - step < t <= s]
+        last = [t for t in shots if e < t <= e + step]
+        return [round(first[0] if first else s - step / 2, 3), round(last[-1] if last else e + step / 2, 3)]
+    before = [t for t in shots if s - 10 <= t <= s]
+    after = [t for t in shots if e <= t <= e + 10]
+    return [round(before[-1] if before else s - 0.5, 3), round(after[0] if after else e + 0.5, 3)]
+
+
+def neighbour_shot(flag, t, direction):
+    """The shot change before (direction -1) or after (+1) time t, among the flag's known shot changes."""
+    shots = flag.get("shots", [])
+    if direction < 0:
+        earlier = [x for x in shots if x < t - 0.05]
+        return earlier[-1] if earlier else None
+    later = [x for x in shots if x > t + 0.05]
+    return later[0] if later else None
+
+
+def results_path(movie):
+    movie = Path(movie)
+    return movie.with_name(movie.stem + ".familycut.json")
+
+
+def load(path):
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data.setdefault("decisions", {})
+    return data
+
+
+def save(path, data):
+    path = Path(path)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def find_profmute():
+    """ProfMute's program folder (it does the audio: muting and spoken word swaps), or None when it is not here."""
+    for d in (os.environ.get("PROFMUTE_DIR"), r"C:\Projects\ProfMute",
+              Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "ProfMute"):
+        if d and (Path(d) / "profmute.py").exists():
+            return Path(d)
+    return None
+
+
+# ---------------------------------------------------------------- settings and where a family copy goes (Plex)
+# The same rules as ProfMute 1.7.0's clean copies, with FamilyCut's own edition tag. A movie's copy is a Plex
+# edition, "Iron Man (2008) {edition-FamilyCut}.mkv", in its own folder in the clean movie library; an episode keeps
+# its name and goes in "<show> {edition-FamilyCut}\Season N\" in the clean TV library (Plex keeps editions per show,
+# set on the show's folder). Without a clean library: next to the original (an episode: next to the show's folder).
+
+SETTINGS = HERE / "familycut_settings.json"
+EDITION = "FamilyCut"
+EPISODE = re.compile(r"(?i)\bs(\d{1,3})[ ._-]?e\d{1,4}\b|\b(\d{1,2})x\d{2,3}\b")   # S01E02, s01.e02, 1x02
+SEASON = re.compile(r"(?i)^(season[ ._-]*\d+|specials?|s\d{1,3})$")
+LIBRARIES = ("movies", "clean_movies", "tv", "clean_tv")
+
+
+def load_settings():
+    try:
+        data = json.loads(SETTINGS.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_settings(**changes):
+    SETTINGS.write_text(json.dumps({**load_settings(), **changes}, indent=1), encoding="utf-8")
+
+
+def _libraries_in(data):
+    saved = data.get("libraries") if isinstance(data, dict) else None
+    saved = saved if isinstance(saved, dict) else {}
+    return {k: str(saved[k]).strip() for k in LIBRARIES if isinstance(saved.get(k), str) and saved[k].strip()}
+
+
+def load_libraries():
+    """The Plex library folders {"movies", "clean_movies", "tv", "clean_tv"}: FamilyCut's own, or (none set yet)
+    ProfMute's, so they are only typed in once."""
+    own = _libraries_in(load_settings())
+    if own or "libraries" in load_settings():
+        return own
+    pm = find_profmute()
+    try:
+        return _libraries_in(json.loads((pm / "profmute_gui.json").read_text())) if pm else {}
+    except Exception:
+        return {}
+
+
+def _plex_in(data):
+    plex = data.get("plex") if isinstance(data, dict) else None
+    ok = isinstance(plex, dict) and all(isinstance(plex.get(k), str) and plex[k].strip() for k in ("url", "token"))
+    return {"url": plex["url"].strip(), "token": plex["token"].strip()} if ok else {}
+
+
+def load_plex():
+    """The Plex server, asked to scan each new copy's folder (familycut_plex): {"url", "token"} or {} when not set.
+    FamilyCut's own, or (none set here yet) ProfMute's, so it is only typed in once."""
+    if "plex" in load_settings():
+        return _plex_in(load_settings())
+    pm = find_profmute()
+    try:
+        return _plex_in(json.loads((pm / "profmute_gui.json").read_text())) if pm else {}
+    except Exception:
+        return {}
+
+
+# What the scan flags besides what it always flags (sex scenes, nudity, same-sex kisses, same-sex partner talk):
+# choices in Settings, used when a movie is scanned.
+FLAG_OPTIONS = {"passionate_kiss": True}    # a passionate or sexual kiss between a man and a woman
+
+
+def load_flag_options():
+    saved = load_settings().get("flag")
+    saved = saved if isinstance(saved, dict) else {}
+    return {k: bool(saved.get(k, v)) for k, v in FLAG_OPTIONS.items()}
+
+
+ENCODERS = ("cpu", "gpu")   # what encodes the family copy's picture: x264 on the CPU, or NVENC on an NVIDIA card
+_gpu_ok = None
+
+
+def load_encoder():
+    e = load_settings().get("encoder")
+    return e if e in ENCODERS else "cpu"
+
+
+def gpu_can_encode():
+    """True when this computer's ffmpeg can encode with NVENC (an NVIDIA card with a recent enough driver): a
+    tenth of a second of black picture is encoded to find out, once."""
+    global _gpu_ok
+    if _gpu_ok is None:
+        try:
+            r = subprocess.run([tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "color=black:s=256x144:d=0.1",
+                                "-c:v", "h264_nvenc", "-f", "null", "-"], capture_output=True, timeout=30,
+                               creationflags=NO_WINDOW)
+            _gpu_ok = r.returncode == 0
+        except Exception:
+            _gpu_ok = False
+    return _gpu_ok
+
+
+def _key(p):
+    return os.path.normcase(os.path.abspath(str(p))).rstrip("\\/")
+
+
+def inside(path, root):
+    """path is root or below it (no resolving: a mapped network drive stays a drive letter)."""
+    if not root:
+        return False
+    p, r = _key(path), _key(root)
+    return p == r or p.startswith(r + os.sep)
+
+
+def _parts(path, root):
+    return list(Path(os.path.relpath(os.path.abspath(str(path)), os.path.abspath(str(root)))).parts) \
+        if _key(path) != _key(root) else []
+
+
+def with_edition(name):
+    """name with FamilyCut's edition tag; an edition it has keeps it ({edition-Extended FamilyCut})."""
+    m = re.search(r"\{edition-([^}]*)\}", name, re.IGNORECASE)
+    if m:
+        if EDITION.lower() in m.group(1).lower():
+            return name
+        return f"{name[:m.start()]}{{edition-{m.group(1).strip()} {EDITION}}}{name[m.end():]}"
+    return f"{name} {{edition-{EDITION}}}"
+
+
+def _title(name):
+    return re.sub(r"[^a-z0-9]", "", re.split(r"[([{]", name.lower())[0])
+
+
+def is_episode(src, libraries=None):
+    """A TV episode (else a movie): inside the TV library, or (outside both) S01E02 / 1x02 in its name."""
+    libs = libraries or {}
+    if inside(src, libs.get("tv")):
+        return True
+    if inside(src, libs.get("movies")):
+        return False
+    return EPISODE.search(Path(src).stem) is not None
+
+
+def _show(src, libs):
+    """-> (show folder or None, show name, the folders below the show: its season folder)."""
+    src = Path(src)
+    m = EPISODE.search(src.stem)
+    season = int(m.group(1) or m.group(2)) if m else None
+    if inside(src, libs.get("tv")) and _parts(src.parent, libs["tv"]):
+        parts = _parts(src.parent, libs["tv"])
+        show, below = Path(libs["tv"]) / parts[0], parts[1:]
+    elif SEASON.match(src.parent.name) and src.parent.parent != src.parent.parent.parent:
+        show, below = src.parent.parent, [src.parent.name]
+    elif _title(src.parent.name) and _title(src.stem).startswith(_title(src.parent.name)) \
+            and src.parent != src.parent.parent:
+        show, below = src.parent, []
+    else:
+        show, below = None, []
+    name = show.name if show else (re.sub(r"[ ._-]+$", "", src.stem[:m.start()]).replace(".", " ").strip() if m else "")
+    if not below and season is not None:
+        below = [f"Season {season}"]
+    return show, name, below
+
+
+def family_copy_path(src, libraries=None):
+    """Where the family copy of src goes (see above)."""
+    src, libs = Path(src), libraries or {}
+    if is_episode(src, libs):
+        show, name, below = _show(src, libs)
+        file = src.stem + ".mkv"
+        if libs.get("clean_tv") and name:
+            return Path(libs["clean_tv"]).joinpath(with_edition(name), *below, file)
+        if show:
+            return show.parent.joinpath(with_edition(show.name), *below, file)
+        return src.with_name(f"{src.stem} {{edition-{EDITION}}}.mkv")
+    file = with_edition(src.stem) + ".mkv"
+    if libs.get("clean_movies"):
+        if inside(src, libs.get("movies")) and _parts(src.parent, libs["movies"]):
+            folders = _parts(src.parent, libs["movies"])
+        elif _title(src.parent.name) and _title(src.stem).startswith(_title(src.parent.name)):
+            folders = [src.parent.name]
+        else:
+            folders = [src.stem.rstrip(". ") or src.stem]
+        return Path(libs["clean_movies"]).joinpath(*folders, file)
+    return src.with_name(file)

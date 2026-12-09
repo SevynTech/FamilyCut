@@ -1,0 +1,17 @@
+# private: movie files and anything made from them
+movies/
+test/frames/
+test/*.txt
+test/*.jsonl
+test/*.html
+# downloaded models and the environment
+models/
+.venv/
+__pycache__/
+tools/
+familycut_settings.json
+work/
+log/
+test/tmp/
+test/profmute-test/
+test/*.json

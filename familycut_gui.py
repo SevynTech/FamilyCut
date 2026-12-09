@@ -1,0 +1,911 @@
+"""familycut_gui - the review screen: every flagged scene of a movie, one at a time, and what to do with it.
+
+Start it with a movie's results file (or the movie, whose results sit next to it as <name>.familycut.json):
+    uv run python familycut_gui.py "C:\\path\\movie.familycut.json"
+Nothing is cut here: your choices are saved in the results file as you make them, and the cutter (next step)
+reads them. The player inside the window is mpv (see familycut_player.py); without it, scenes play in an ffplay
+window.
+"""
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+from tkinter import font as tkfont
+
+from PIL import Image, ImageEnhance, ImageTk
+
+import familycut as fc
+import familycut_language as fl
+import familycut_player as fp
+import familycut_plex as plexscan
+
+DARK = dict(bg="#1e1e1e", panel="#252526", field="#2b2b2b", fg="#e6e6e6", muted="#9a9a9a", border="#3c3c3c",
+            button="#333333", hover="#404040", accent="#3b82f6", flag="#f59e0b", pick="#a855f7", cut="#ef4444")
+ACTION_TEXT = {"cut": "Cut the scene", "replace": "Replace a word", "mute": "Mute a word", "leave": "Leave it in"}
+ACTION_SHORT = {"cut": "cut", "replace": "replace", "mute": "mute", "leave": "leave in", None: "-"}
+SCREEN_W, SCREEN_H = 880, 367      # the player (2.4:1, most movies; others get black bars)
+THUMBS = 8                         # thumbnails, in two rows
+AROUND = 3.0                       # seconds played before and after the cut
+PREVIEW_SIDE = 5.0                 # seconds kept on each side of the cut in "Preview the cut"
+
+
+class Review(tk.Tk):
+    def __init__(self, path):
+        super().__init__()
+        self.path = Path(path)
+        self.data = fc.load(self.path)
+        self.flags = self.data["flags"]
+        self.movie = self.data["movie"]
+        self.cues = fc.cues_of(self.data)                 # on the movie's own time
+        self.step = float(self.data.get("frame_step", 3))
+        self.frames = Path(self.data.get("frames_dir", ""))
+        self.profmute = fc.find_profmute()
+        self.language = None             # ProfMute's window while it is open: (process, its result file)
+        fl.take_result(self.path, self.data, fl.work_dir(self.movie) / "language-result.json")   # (closed earlier)
+        self.player = None
+        self.mode = None                 # what the player has: "scene" (the movie), "preview", or None
+        self.span = (0.0, 1.0)           # the stretch the seek bar shows (seconds, in what the player has)
+        self.preview_at = None           # where the cut is in the preview
+        self.making_preview = False
+        self.last_seek = 0.0
+        self.current = None
+        self.thumb_refs = []
+        self.word_pick = None            # (first, last) word numbers while choosing words
+        self.title(f"FamilyCut - {Path(self.movie).stem}")
+        self.geometry("1400x800")
+        self.state("zoomed")
+        self.configure(bg=DARK["bg"])
+        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):   # (not option_add("*Font"):
+            tkfont.nametofont(name).configure(family="Segoe UI", size=10)            #  that beats the label styles)
+        self.style()
+        self.build()
+        self.fill_list()
+        self.bind_keys()
+        self.after(300, self.start_player)
+        if self.flags:
+            first = next((f for f in self.flags if str(f["id"]) not in self.data["decisions"]), self.flags[0])
+            self.tree.selection_set(str(first["id"]))
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.tick()
+
+    # ------------------------------------------------------------------ look
+    def style(self):
+        s = ttk.Style(self)
+        s.theme_use("clam")
+        s.configure(".", background=DARK["bg"], foreground=DARK["fg"], fieldbackground=DARK["field"],
+                    bordercolor=DARK["border"], lightcolor=DARK["border"], darkcolor=DARK["border"])
+        s.configure("Treeview", background=DARK["field"], fieldbackground=DARK["field"], foreground=DARK["fg"],
+                    rowheight=26, borderwidth=0)
+        s.configure("Treeview.Heading", background=DARK["button"], foreground=DARK["fg"], relief="flat")
+        s.map("Treeview", background=[("selected", DARK["accent"])], foreground=[("selected", "white")])
+        s.configure("TButton", background=DARK["button"], foreground=DARK["fg"], padding=(8, 4), relief="flat")
+        s.map("TButton", background=[("active", DARK["hover"]), ("disabled", DARK["bg"])],
+              foreground=[("disabled", DARK["muted"])])
+        s.configure("Big.TButton", font=("Segoe UI", 10, "bold"))
+        s.configure("TRadiobutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11))
+        s.map("TRadiobutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])])
+        s.configure("TCheckbutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
+                    indicatorbackground=DARK["field"], indicatorforeground=DARK["fg"])
+        s.map("TCheckbutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],
+              indicatorbackground=[("active", DARK["hover"])])
+        s.configure("TEntry", fieldbackground=DARK["field"], foreground=DARK["fg"], insertcolor=DARK["fg"])
+        s.configure("TCombobox", fieldbackground=DARK["field"], background=DARK["button"], foreground=DARK["fg"],
+                    arrowcolor=DARK["fg"])
+        s.map("TCombobox", fieldbackground=[("readonly", DARK["field"])], foreground=[("readonly", DARK["fg"])],
+              selectbackground=[("readonly", DARK["field"])], selectforeground=[("readonly", DARK["fg"])])
+        self.option_add("*TCombobox*Listbox.background", DARK["field"])
+        self.option_add("*TCombobox*Listbox.foreground", DARK["fg"])
+        self.option_add("*TCombobox*Listbox.selectBackground", DARK["accent"])
+        s.configure("Muted.TLabel", foreground=DARK["muted"])
+        s.configure("Head.TLabel", font=("Segoe UI", 14, "bold"))
+        s.configure("Why.TLabel", foreground=DARK["flag"], font=("Segoe UI", 11))
+        s.configure("Pos.TLabel", font=("Consolas", 12))
+
+    def build(self):
+        left = ttk.Frame(self, padding=(10, 10, 0, 10))
+        left.pack(side="left", fill="y")
+        ttk.Label(left, text="Flagged scenes", style="Head.TLabel").pack(anchor="w", pady=(0, 6))
+        self.tree = ttk.Treeview(left, columns=("time", "what", "choice"), show="headings", height=30,
+                                 selectmode="browse")
+        for col, text, w in (("time", "Time", 70), ("what", "What", 200), ("choice", "Your choice", 80)):
+            self.tree.heading(col, text=text)
+            self.tree.column(col, width=w, anchor="w")
+        self.tree.pack(fill="y", expand=True)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.show(self.selected()))
+        self.progress = ttk.Label(left, style="Muted.TLabel")
+        self.progress.pack(anchor="w", pady=(6, 0))
+
+        right = ttk.Frame(self, padding=(12, 10, 12, 10))
+        right.pack(side="left", fill="both", expand=True)
+        self.head = ttk.Label(right, style="Head.TLabel")
+        self.head.pack(anchor="w")
+        self.why = ttk.Label(right, style="Why.TLabel", wraplength=1400, justify="left")
+        self.why.pack(anchor="w", pady=(2, 6))
+        nav = ttk.Frame(right)
+        nav.pack(side="bottom", anchor="w", fill="x", pady=(8, 0))
+        ttk.Button(nav, text="◀  Previous scene", command=lambda: self.go(-1)).pack(side="left")
+        ttk.Button(nav, text="Next scene  ▶", style="Big.TButton", command=lambda: self.go(1)).pack(side="left", padx=6)
+        self.saved = ttk.Label(nav, style="Muted.TLabel")
+        self.saved.pack(side="left", padx=12)
+        ttk.Button(nav, text="Settings...", command=self.edit_settings).pack(side="right")
+        lang = ttk.Frame(right)          # the language: ProfMute, in its own window (familycut_language)
+        lang.pack(side="bottom", anchor="w", fill="x", pady=(8, 0))
+        self.lang_btn = ttk.Button(lang, text="Clean the language (ProfMute)...", command=self.clean_language)
+        self.lang_btn.pack(side="left")
+        self.lang_note = ttk.Label(lang, style="Muted.TLabel", text=fl.summary(self.data))
+        self.lang_note.pack(side="left", padx=12)
+
+        body = ttk.Frame(right)
+        body.pack(fill="both", expand=True)
+        col_a = ttk.Frame(body)
+        col_a.pack(side="left", fill="y", anchor="n")
+        col_b = ttk.Frame(body, padding=(16, 0, 0, 0))
+        col_b.pack(side="left", fill="both", expand=True, anchor="n")
+        self.build_player(col_a)
+        self.build_cut(col_a)
+        self.build_scene(col_b)
+
+    def build_player(self, parent):
+        self.screen = tk.Frame(parent, bg="black", width=SCREEN_W, height=SCREEN_H)
+        self.screen.pack(anchor="w")
+        self.screen.pack_propagate(False)
+        self.no_player = tk.Frame(self.screen, bg="black")
+        self.no_player_text = tk.Label(self.no_player, bg="black", fg=DARK["muted"], justify="center",
+                                       font=("Segoe UI", 11), wraplength=SCREEN_W - 80,
+                                       text="The built-in player (with a seek bar) needs mpv, a free video player "
+                                            "(about 35 MB, kept in FamilyCut's tools folder).\nUntil then, scenes "
+                                            "play in a separate window without a seek bar.")
+        self.no_player_text.pack(pady=(110, 12))
+        self.setup_button = ttk.Button(self.no_player, text="Set up the player", command=self.setup_player)
+        self.setup_button.pack()
+
+        self.bar = tk.Canvas(parent, width=SCREEN_W, height=46, bg=DARK["field"], highlightthickness=0,
+                             cursor="hand2")
+        self.bar.pack(anchor="w", pady=(4, 0))
+        self.bar.bind("<Button-1>", self.bar_seek)
+        self.bar.bind("<B1-Motion>", self.bar_seek)
+
+        ctl = ttk.Frame(parent)
+        ctl.pack(anchor="w", pady=(4, 0))
+        self.play_button = ttk.Button(ctl, text="▶ / ❚❚", width=7, command=self.toggle)
+        self.play_button.pack(side="left")
+        ttk.Button(ctl, text="◀ frame", command=lambda: self.frame(-1)).pack(side="left", padx=(6, 0))
+        ttk.Button(ctl, text="frame ▶", command=lambda: self.frame(1)).pack(side="left", padx=(2, 0))
+        self.pos_label = ttk.Label(ctl, style="Pos.TLabel", width=12, anchor="center")
+        self.pos_label.pack(side="left", padx=8)
+        ttk.Button(ctl, text="Set cut start here", command=lambda: self.cut_here(0)).pack(side="left")
+        ttk.Button(ctl, text="Set cut end here", command=lambda: self.cut_here(1)).pack(side="left", padx=4)
+
+        play = ttk.Frame(parent)
+        play.pack(anchor="w", pady=(8, 0))
+        ttk.Button(play, text="▶  Play the scene", style="Big.TButton", command=self.play_scene).pack(side="left")
+        ttk.Button(play, text="▶  Preview the cut", command=self.preview_cut).pack(side="left", padx=6)
+        ttk.Button(play, text="■  Stop", command=self.stop).pack(side="left")
+        self.play_note = ttk.Label(parent, style="Muted.TLabel", wraplength=SCREEN_W)
+        self.play_note.pack(anchor="w", pady=(4, 0))
+
+    def build_cut(self, parent):
+        row_a = ttk.Frame(parent)
+        row_a.pack(anchor="w", pady=(10, 2))
+        self.cut_a = self.cut_end(row_a, "Cut from", 0)
+        row_b = ttk.Frame(parent)
+        row_b.pack(anchor="w", pady=(0, 2))
+        self.cut_b = self.cut_end(row_b, "Cut to", 1)
+        row_c = ttk.Frame(parent)
+        row_c.pack(anchor="w", pady=(2, 0))
+        self.cut_len = ttk.Label(row_c, style="Muted.TLabel")
+        self.cut_len.pack(side="left")
+        ttk.Button(row_c, text="Reset the cut", command=self.reset_cut).pack(side="left", padx=10)
+        ttk.Label(parent, text="The numbers move that end of the cut by that many seconds;  ⏮ ⏭ jump it to the "
+                               "previous or next shot change (cuts look cleanest there).",
+                  style="Muted.TLabel", wraplength=SCREEN_W).pack(anchor="w")
+        row_f = ttk.Frame(parent)
+        row_f.pack(anchor="w", pady=(8, 0))
+        ttk.Label(row_f, text="Sound fade at the cut").pack(side="left")
+        self.fade = tk.StringVar()
+        fade_box = ttk.Combobox(row_f, textvariable=self.fade, values=[f"{x:g} s" for x in fc.FADES], width=6,
+                                state="readonly", font=("Segoe UI", 11))
+        fade_box.pack(side="left", padx=8)
+        fade_box.bind("<<ComboboxSelected>>", lambda e: self.set_fade())
+        ttk.Label(row_f, text="out before the cut, and back in after it (an even, straight fade).",
+                  style="Muted.TLabel").pack(side="left")
+
+    def build_scene(self, parent):
+        self.strip = tk.Frame(parent, bg=DARK["bg"])
+        self.strip.pack(anchor="w", fill="x")
+        ttk.Label(parent, text="Click a picture to play from there.", style="Muted.TLabel").pack(anchor="w")
+
+        ttk.Label(parent, text="What was said", style="Muted.TLabel").pack(anchor="w", pady=(10, 2))
+        self.lines = tk.Text(parent, height=8, bg=DARK["field"], fg=DARK["fg"], relief="flat", wrap="word",
+                             font=("Segoe UI", 11), padx=8, pady=6, cursor="arrow", insertwidth=0)
+        self.lines.pack(fill="x")
+        self.lines.tag_configure("time", foreground=DARK["muted"], font=("Consolas", 10))
+        self.lines.tag_configure("flagged", background="#3a2a0a")
+        self.lines.tag_configure("pick", background=DARK["pick"], foreground="white")
+        self.lines.tag_configure("word")
+        self.lines.tag_bind("word", "<Enter>", lambda e: self.lines.configure(cursor="hand2"))
+        self.lines.tag_bind("word", "<Leave>", lambda e: self.lines.configure(cursor="arrow"))
+
+        choice = ttk.Frame(parent)
+        choice.pack(anchor="w", pady=(12, 0), fill="x")
+        ttk.Label(choice, text="Your choice", style="Muted.TLabel").pack(anchor="w")
+        row = ttk.Frame(choice)
+        row.pack(anchor="w", pady=4)
+        self.action = tk.StringVar()
+        self.radios = {}
+        for a in fc.ACTIONS:
+            r = ttk.Radiobutton(row, text=ACTION_TEXT[a], value=a, variable=self.action, command=self.chose)
+            r.pack(side="left", padx=(0, 14))
+            self.radios[a] = r
+        say = ttk.Frame(choice)
+        say.pack(anchor="w", pady=(4, 0))
+        ttk.Label(say, text="Say instead:").pack(side="left")
+        self.say = tk.StringVar()
+        self.say_entry = ttk.Entry(say, textvariable=self.say, width=24, font=("Segoe UI", 11))
+        self.say_entry.pack(side="left", padx=6)
+        self.say.trace_add("write", lambda *_: self.save_choice())
+        self.hint = ttk.Label(choice, style="Muted.TLabel", wraplength=560, justify="left")
+        self.hint.pack(anchor="w", pady=(6, 0))
+
+    def cut_end(self, parent, text, end):
+        """One end of the cut: label, shot jump back, steps back (big to small), the time, steps on, shot jump on."""
+        ttk.Label(parent, text=text, width=9).pack(side="left")
+        ttk.Button(parent, text="⏮", width=3, command=lambda: self.move(end, -1)).pack(side="left", padx=(0, 4))
+        for step in sorted(fc.STEPS, reverse=True):
+            ttk.Button(parent, text=f"−{step:g}", width=5,
+                       command=lambda s=step: self.move(end, -1, s)).pack(side="left", padx=1)
+        shown = ttk.Label(parent, width=11, anchor="center", font=("Consolas", 12))
+        shown.pack(side="left", padx=4)
+        for step in sorted(fc.STEPS):
+            ttk.Button(parent, text=f"+{step:g}", width=5,
+                       command=lambda s=step: self.move(end, 1, s)).pack(side="left", padx=1)
+        ttk.Button(parent, text="⏭", width=3, command=lambda: self.move(end, 1)).pack(side="left", padx=(4, 0))
+        return shown
+
+    def bind_keys(self):
+        """Space plays/pauses, left/right (or , and .) step one frame - wherever the keyboard is, except while
+        typing. A clicked button keeps the keyboard, and space would press it again, so for buttons, choices, the
+        fade box and the list these keys are taken over too ("break" stops their own handling)."""
+        keys = {"space": self.toggle, "Left": lambda: self.frame(-1), "Right": lambda: self.frame(1),
+                "comma": lambda: self.frame(-1), "period": lambda: self.frame(1)}
+        for key, fn in keys.items():
+            self.bind(f"<{key}>", lambda e, fn=fn: None if isinstance(e.widget, (tk.Entry, ttk.Entry)) else fn())
+            if key in ("space", "Left", "Right"):
+                for cls in ("TButton", "TRadiobutton", "TCombobox", "Treeview"):
+                    self.bind_class(cls, f"<{key}>", lambda e, fn=fn: (fn(), "break")[1])
+
+    # ------------------------------------------------------------------ the player
+    def start_player(self):
+        self.update_idletasks()
+        self.player = fp.Player(self.screen.winfo_id())
+        timing = self.data.get("srt_timing") or {}
+        self.player.sub_delay = -timing.get("offset", 0.0) if timing.get("sure") else 0.0
+        if self.player.embedded:
+            self.no_player.place_forget()
+        else:
+            self.no_player.place(relx=0, rely=0, relwidth=1, relheight=1)
+
+    def setup_player(self):
+        self.setup_button.configure(state="disabled")
+
+        def say(text):
+            self.after(0, lambda: self.no_player_text.configure(text=text))
+
+        def work():
+            try:
+                fp.setup_mpv(say)
+                self.after(0, self.player_ready)
+            except Exception as e:
+                say(f"The player could not be set up: {e}")
+                self.after(0, lambda: self.setup_button.configure(state="normal"))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def player_ready(self):
+        if self.player:
+            self.player.close()
+        self.start_player()
+        self.play_note.configure(text="The player is ready.")
+
+    def tick(self):
+        p = self.player
+        if p:                                                    # keys pressed while the video had the keyboard
+            while not p.keys.empty():
+                {"space": self.toggle, "left": lambda: self.frame(-1), "right": lambda: self.frame(1)}.get(
+                    p.keys.get_nowait(), lambda: None)()
+        pos = p.pos if p and p.embedded and self.mode else None
+        self.pos_label.configure(text="-" if pos is None else fc.stamp(pos, True))
+        self.draw_bar(pos)
+        self.after(100, self.tick)
+
+    def draw_bar(self, pos=None):
+        c = self.bar
+        c.delete("all")
+        w, h = int(c.winfo_width() or SCREEN_W), 46
+        lo, hi = self.span
+        x = lambda t: 8 + (w - 16) * (t - lo) / max(1e-3, hi - lo)
+        c.create_rectangle(8, 14, w - 8, 30, fill="#3a3a3a", outline="")
+        if self.current and self.mode != "preview":
+            a, b = self.decision()["cut"]
+            c.create_rectangle(x(max(lo, a)), 14, x(min(hi, b)), 30, fill=DARK["cut"], outline="")
+            c.create_text(x(a), 40, text=fc.stamp(a, True), fill=DARK["muted"], font=("Consolas", 8))
+            c.create_text(x(b), 40, text=fc.stamp(b, True), fill=DARK["muted"], font=("Consolas", 8))
+        elif self.mode == "preview" and self.preview_at is not None:
+            c.create_line(x(self.preview_at), 10, x(self.preview_at), 34, fill=DARK["cut"], width=3)
+            c.create_text(x(self.preview_at), 40, text="the cut", fill=DARK["muted"], font=("Segoe UI", 8))
+        c.create_text(10, 6, text=fc.stamp(lo, True) if self.mode != "preview" else "0:00", anchor="w",
+                      fill=DARK["muted"], font=("Consolas", 8))
+        c.create_text(w - 10, 6, text=fc.stamp(hi, True), anchor="e", fill=DARK["muted"], font=("Consolas", 8))
+        if pos is not None and lo <= pos <= hi:
+            c.create_line(x(pos), 8, x(pos), 36, fill="white", width=2)
+
+    def bar_seek(self, event):
+        if not (self.player and self.player.embedded and self.mode):
+            self.play_note.configure(text="Play the scene first; the seek bar works with the built-in player.")
+            return
+        now = time.monotonic()
+        if event.type == tk.EventType.Motion and now - self.last_seek < 0.08:
+            return
+        self.last_seek = now
+        w = int(self.bar.winfo_width() or SCREEN_W)
+        lo, hi = self.span
+        t = lo + (hi - lo) * min(1, max(0, (event.x - 8) / max(1, w - 16)))
+        self.player.seek(t)
+
+    def toggle(self):
+        if self.making_preview:
+            return
+        if self.player and self.player.embedded and self.mode:
+            self.player.toggle()
+        elif self.current:
+            self.play_scene()
+
+    def frame(self, direction):
+        if self.player and self.player.embedded and self.mode:
+            self.player.frame(direction)
+
+    def cut_here(self, end):
+        p = self.player
+        if not (p and p.embedded and self.mode == "scene" and p.pos is not None):
+            self.play_note.configure(text="Play the scene, stop where the cut should be, then press this.")
+            return
+        d = self.decision()
+        new = list(d["cut"])
+        new[end] = round(p.pos, 3)
+        if new[1] - new[0] < 0.5:
+            self.play_note.configure(text="That would put the cut's start after its end.")
+            return
+        d["cut"] = new
+        self.cut_changed()
+        self.play_note.configure(text=f"Cut {'start' if end == 0 else 'end'} set to {fc.stamp(new[end], True)}.")
+
+    def scene_span(self):
+        a, b = self.decision()["cut"]
+        return a - AROUND, b + AROUND
+
+    def play_scene(self, start=None):
+        if not (self.player and self.current):
+            return
+        lo, hi = self.scene_span()
+        self.mode, self.span = "scene", (lo, hi)
+        self.player.play(self.movie, lo if start is None else start, hi)
+        self.play_note.configure(text=f"Playing {fc.stamp(lo)} - {fc.stamp(hi)} ({AROUND:.0f} s either side of "
+                                      "the cut, which is red on the bar). Space pauses; the arrow keys step one frame.")
+
+    def play_from(self, t):
+        lo, hi = self.scene_span()
+        if self.mode == "scene" and self.player.embedded and lo <= t <= hi:
+            self.player.seek(t)
+            if self.player.paused:
+                self.player.toggle()
+        else:
+            self.play_scene(start=min(max(t, lo), hi - 0.5))
+
+    def stop(self):
+        if self.player:
+            self.player.stop()
+        self.mode = None
+
+    def preview_cut(self):
+        a, b = self.decision()["cut"]
+        out = Path(tempfile.gettempdir()) / "familycut-preview.mp4"
+        self.play_note.configure(text="Making the preview...")
+        self.making_preview = True
+        self.stop()
+        fade = fc.fade_of(self.decision())         # the same fade the cutter uses, so this sounds like the result
+        side = max(PREVIEW_SIDE, fade + 3)         # room to hear the movie before the fade starts
+        before = min(side, a)
+
+        def work():
+            cmd = [fc.tool("ffmpeg"), "-v", "error", "-y",
+                   "-ss", f"{a - before:.3f}", "-t", f"{before:.3f}", "-i", self.movie,
+                   "-ss", f"{b:.3f}", "-t", f"{side:.3f}", "-i", self.movie,
+                   "-filter_complex", "[0:v]scale=1280:-2,setsar=1[v0];[1:v]scale=1280:-2,setsar=1[v1];"
+                                      "[0:a:0]aformat=channel_layouts=stereo,"
+                                      f"afade=t=out:st={max(0, before - fade):.3f}:d={fade}:curve=tri[a0];"
+                                      f"[1:a:0]aformat=channel_layouts=stereo,afade=t=in:st=0:d={fade}:curve=tri[a1];"
+                                      "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
+                   "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(out)]
+            r = subprocess.run(cmd, capture_output=True, text=True, creationflags=fc.NO_WINDOW)
+            self.after(0, lambda: self.preview_ready(out, r, before, side, fade))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def preview_ready(self, out, r, before, side, fade):
+        self.making_preview = False
+        if r.returncode:
+            self.play_note.configure(text="The preview could not be made: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+            return
+        b = self.decision()["cut"][1]
+        self.mode, self.span, self.preview_at = "preview", (0.0, before + side), before
+        self.player.play(out)
+        self.play_note.configure(text=f"Preview: {before:.0f} s before the cut, then straight on from {fc.stamp(b)} "
+                                      f"(the cut is the red mark, with a {fade:g} s sound fade out and in).")
+
+    # ------------------------------------------------------------------ list
+    def describe(self, f):
+        if f["kind"] == "visual":
+            return ", ".join(f["reasons"])
+        return f["reasons"][0].split(":")[0] + ": \u201c" + f["text"][:40] + "\u201d"
+
+    def fill_list(self):
+        self.tree.delete(*self.tree.get_children())
+        for f in self.flags:
+            d = self.data["decisions"].get(str(f["id"]), {})
+            self.tree.insert("", "end", iid=str(f["id"]),
+                             values=(fc.stamp(f["start"]), self.describe(f), ACTION_SHORT[d.get("action")]))
+        self.update_progress()
+
+    def update_progress(self):
+        done = sum(1 for f in self.flags if self.data["decisions"].get(str(f["id"]), {}).get("action"))
+        self.progress.configure(text=f"{done} of {len(self.flags)} decided")
+
+    def selected(self):
+        sel = self.tree.selection()
+        return next((f for f in self.flags if str(f["id"]) == sel[0]), None) if sel else None
+
+    def go(self, delta):
+        if not self.current:
+            return
+        i = self.flags.index(self.current) + delta
+        if 0 <= i < len(self.flags):
+            self.tree.selection_set(str(self.flags[i]["id"]))
+            self.tree.see(str(self.flags[i]["id"]))
+
+    # ------------------------------------------------------------------ one flag
+    def decision(self, f=None):
+        f = f or self.current
+        d = self.data["decisions"].setdefault(str(f["id"]), {})
+        d.setdefault("cut", list(f["cut"]))
+        return d
+
+    def show(self, f):
+        if f is None:
+            return
+        self.stop()
+        self.current = f
+        d = self.decision(f)
+        n = self.flags.index(f) + 1
+        kind = "seen on screen" if f["kind"] == "visual" else "said"
+        self.head.configure(text=f"Scene {n} of {len(self.flags)}  ·  {fc.stamp(f['start'])} - "
+                                 f"{fc.stamp(f['end'])}  ·  {kind}")
+        self.why.configure(text="Flagged for: " + "; ".join(f["reasons"]))
+        self.word_pick = tuple(d["words"]) if d.get("words") else None
+        self.action.set(d.get("action") or "")
+        self.say.set(d.get("say", ""))
+        self.span = self.scene_span()
+        self.play_note.configure(text="")
+        self.show_cut()
+        self.show_lines()
+        self.show_thumbs()
+        self.update_choices()
+
+    def show_cut(self):
+        a, b = self.decision()["cut"]
+        self.cut_a.configure(text=fc.stamp(a, True))
+        self.cut_b.configure(text=fc.stamp(b, True))
+        self.cut_len.configure(text=f"{b - a:.1f} s cut")
+        self.fade.set(f"{fc.fade_of(self.decision()):g} s")
+
+    def set_fade(self):
+        self.decision()["fade"] = float(self.fade.get().split()[0])
+        fc.save(self.path, self.data)
+        self.saved.configure(text="Saved.")
+        self.update_choices()
+
+    def show_thumbs(self):
+        for w in self.strip.winfo_children():
+            w.destroy()
+        self.thumb_refs = []
+        f, (a, b) = self.current, self.decision()["cut"]
+        flagged = {fr["t"] for fr in f.get("frames", [])}
+        lo, hi = a - self.step, b + self.step
+        ks = list(range(int(lo // self.step) + 1, int(hi // self.step) + 1))
+        if len(ks) > THUMBS:                                     # spread over the range, ends included
+            ks = [ks[round(i * (len(ks) - 1) / (THUMBS - 1))] for i in range(THUMBS)]
+        self.update_idletasks()
+        per_row = (THUMBS + 1) // 2
+        room = self.strip.master.winfo_width() or 600              # the column, not the strip (which may overflow)
+        width = max(110, min(210, room // per_row - 18))
+        for n, k in enumerate(ks):
+            t = k * self.step
+            p = self.frames / f"{k:05d}.jpg"
+            if not p.exists():
+                continue
+            img = Image.open(p)
+            img.thumbnail((width, width))
+            inside = a <= t <= b
+            if not inside:
+                img = ImageEnhance.Brightness(img).enhance(0.35)
+            ref = ImageTk.PhotoImage(img)
+            self.thumb_refs.append(ref)
+            color = DARK["flag"] if t in flagged else (DARK["cut"] if inside else DARK["bg"])
+            box = tk.Frame(self.strip, bg=color, padx=2, pady=2)
+            box.grid(row=n // per_row, column=n % per_row, padx=3, pady=3)
+            pic = tk.Label(box, image=ref, bg=color, cursor="hand2")
+            pic.pack()
+            pic.bind("<Button-1>", lambda e, t=t: self.play_from(t))
+            tag = fc.stamp(t) + ("  flagged" if t in flagged else "  in the cut" if inside else "  kept")
+            tk.Label(box, text=tag, bg=DARK["bg"], fg=DARK["muted"], font=("Segoe UI", 9)).pack(fill="x")
+
+    def show_lines(self):
+        t = self.lines
+        t.configure(state="normal")
+        t.delete("1.0", "end")
+        f, (a, b) = self.current, self.decision()["cut"]
+        near = [(i, c) for i, c in enumerate(self.cues) if c[1] >= a - 4 and c[0] <= b + 4]
+        if not near:
+            t.insert("end", "(no subtitles in this stretch)", "time")
+        for i, (s, e, text) in near:
+            t.insert("end", fc.stamp(s) + "   ", "time")
+            mine = f["kind"] == "dialogue" and i == f["cue"]
+            if mine:
+                for w, word in enumerate(text.split()):
+                    tags = ["flagged", "word", f"w{w}"]
+                    if self.word_pick and self.word_pick[0] <= w <= self.word_pick[1]:
+                        tags.append("pick")
+                    t.insert("end", word, tuple(tags))
+                    t.tag_bind(f"w{w}", "<Button-1>", lambda e, w=w: self.pick_word(w, e))
+                    t.insert("end", " ", "flagged")
+            else:
+                t.insert("end", text)
+            t.insert("end", "\n")
+        t.configure(state="disabled")
+
+    def pick_word(self, w, event):
+        if self.action.get() not in ("replace", "mute"):
+            return
+        if self.word_pick and event.state & 0x0001:                # shift-click: extend
+            self.word_pick = (min(self.word_pick[0], w), max(self.word_pick[1], w))
+        else:
+            self.word_pick = (w, w)
+        self.save_choice()
+        self.show_lines()
+        self.update_choices()
+
+    def update_choices(self):
+        f = self.current
+        audio_ok = self.profmute is not None
+        for a in ("replace", "mute"):
+            self.radios[a].configure(state="normal" if f["kind"] == "dialogue" and audio_ok else "disabled")
+        act = self.action.get()
+        self.say_entry.configure(state="normal" if act == "replace" else "disabled")
+        words = self.cues[f["cue"]][2].split() if f["kind"] == "dialogue" and self.cues else []
+        picked = " ".join(words[self.word_pick[0]:self.word_pick[1] + 1]) if self.word_pick and words else ""
+        if f["kind"] == "visual":
+            hint = "Something seen on screen: it can be cut or left in."
+        elif not audio_ok:
+            hint = "Replacing or muting a word needs the audio option (ProfMute); it was not found on this PC."
+        else:
+            hint = ""
+        if act in ("replace", "mute"):
+            hint = (f"Word(s) chosen: \u201c{picked}\u201d. Click another word to change it; shift-click to take "
+                    "several." if picked else "Click the word in the highlighted line (shift-click to take several).")
+            if act == "replace":
+                hint += ("  ProfMute says your word in the actor's voice; if it does not come out right, the spot is "
+                         "muted instead.")
+        elif act == "cut":
+            a, b = self.decision()["cut"]
+            hint = (f"{b - a:.1f} s will be cut, with a {fc.fade_of(self.decision()):g} s sound fade. Use "
+                    "\u201cPreview the cut\u201d to hear how the movie flows across it.")
+        elif act == "leave":
+            hint = "Left as it is."
+        self.hint.configure(text=hint)
+
+    # ------------------------------------------------------------------ choices
+    def chose(self):
+        self.save_choice()
+        self.update_choices()
+
+    def save_choice(self):
+        if not self.current:
+            return
+        d = self.decision()
+        act = self.action.get() or None
+        d["action"] = act
+        if act in ("replace", "mute") and self.word_pick:
+            d["words"] = list(self.word_pick)
+        else:
+            d.pop("words", None)
+        if act == "replace":
+            d["say"] = self.say.get().strip()
+        else:
+            d.pop("say", None)
+        fc.save(self.path, self.data)
+        self.tree.set(str(self.current["id"]), "choice", ACTION_SHORT[act])
+        self.update_progress()
+        self.saved.configure(text="Saved.")
+
+    def move(self, end, direction, by=None):
+        """Move one end of the cut: by `by` seconds, or (by None) to the neighbouring shot change."""
+        d = self.decision()
+        if by is None:
+            t = fc.neighbour_shot(self.current, d["cut"][end], direction)
+            if t is None:
+                self.play_note.configure(text="No more shot changes known in that direction.")
+                return
+        else:
+            t = round(d["cut"][end] + direction * by, 3)
+        new = list(d["cut"])
+        new[end] = max(0.0, t)
+        if new[1] - new[0] < 0.5:
+            return
+        d["cut"] = new
+        self.cut_changed()
+        self.show_cut_frame(end)
+
+    def show_cut_frame(self, end):
+        """Put the player on that end of the cut, paused, so you see the exact frame the cut starts or ends on."""
+        p = self.player
+        if not (p and p.embedded):
+            return
+        t = self.decision()["cut"][end]
+        lo, hi = self.span
+        if self.mode == "scene" and lo <= t <= hi:
+            p.pause()
+            p.seek(t)
+        else:                                                    # outside what is loaded: load the scene around it
+            self.mode, self.span = "scene", self.scene_span()
+            p.play(self.movie, *self.span, at=t, paused=True)
+        self.play_note.configure(text="Showing the first frame of the cut." if end == 0 else
+                                 "Showing the first frame after the cut (where the movie picks up again).")
+
+    def reset_cut(self):
+        self.decision()["cut"] = list(self.current["cut"])
+        self.cut_changed()
+
+    def cut_changed(self):
+        fc.save(self.path, self.data)
+        self.saved.configure(text="Saved.")
+        if self.mode != "scene":                      # a playing scene keeps its stretch; the red part follows
+            self.span = self.scene_span()
+        self.show_cut()
+        self.show_thumbs()
+        self.show_lines()
+        self.update_choices()
+
+    def clean_language(self):
+        """ProfMute's window for this movie: listen, its questions, the transcript (familycut_language)."""
+        if self.language:
+            return
+        fc.save(self.path, self.data)    # the word swaps chosen so far go to ProfMute
+        try:
+            self.language = fl.open_profmute(self.path, self.data)
+        except RuntimeError as e:
+            return messagebox.showerror("FamilyCut", str(e))
+        self.lang_btn.configure(state="disabled")
+        self.lang_note.configure(text="ProfMute is open: press Start there, answer its questions and check the "
+                                      "transcript. Its window closes by itself when you press Done.")
+        self.after(500, self.language_wait)
+
+    def language_wait(self):
+        proc, result = self.language
+        if proc.poll() is None:
+            return self.after(500, self.language_wait)
+        self.language = None
+        self.lang_btn.configure(state="normal")
+        got = fl.take_result(self.path, self.data, result)
+        self.lang_note.configure(text=fl.summary(self.data) if got else
+                                 "ProfMute closed before the transcript was done, so nothing changed. "
+                                 + fl.summary(self.data))
+
+    def edit_settings(self):
+        """Settings that last: what the scan flags besides what it always flags (familycut.load_flag_options), where
+        the Plex libraries are, so each family copy goes to the right clean library (familycut.load_libraries; until
+        set here, ProfMute's are used), the Plex server told to scan each new copy (familycut.load_plex; likewise),
+        and what encodes the copy's picture."""
+        win = tk.Toplevel(self)
+        win.title("FamilyCut - Settings")
+        win.transient(self)
+        win.configure(bg=DARK["bg"])
+        win.resizable(True, False)
+        box = ttk.Frame(win, padding=18)
+        box.pack(fill="both", expand=True)
+        box.columnconfigure(1, weight=1)
+        libs = fc.load_libraries()
+        borrowed = libs and "libraries" not in fc.load_settings()
+
+        # what the scan flags (familycut.FLAG_OPTIONS; the rest is always flagged)
+        ttk.Label(box, text="What to flag", style="Head.TLabel").grid(row=0, column=0, columnspan=3, sticky="w",
+                                                                     pady=(0, 6))
+        ttk.Label(box, wraplength=640, justify="left", text=(
+            "Always flagged: sex scenes, nudity, two men or two women kissing, and talk of a same-sex husband, "
+            "wife, boyfriend or girlfriend.")).grid(row=1, column=0, columnspan=3, sticky="w")
+        flag_opts = fc.load_flag_options()
+        passionate = tk.BooleanVar(value=flag_opts["passionate_kiss"])
+        ttk.Checkbutton(box, variable=passionate, text="Also flag passionate kisses between a man and a woman").grid(
+            row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        ttk.Label(box, style="Muted.TLabel", wraplength=640, justify="left", text=(
+            "Making out, kissing as part of sex, or a kiss that goes on for 12 seconds or more. An ordinary movie "
+            "kiss is not flagged. Used the next time a movie is scanned.")).grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
+        R = 4                     # the rows below start here
+        ttk.Label(box, text="Plex libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
+                                                                       pady=(22, 6))
+        ttk.Label(box, wraplength=640, justify="left", text=(
+            "Tell FamilyCut where your Plex libraries are, and each family copy goes to the right clean library by "
+            "itself.\n\nA movie goes into its own folder in the clean movie library, as \"Movie (Year) "
+            "{edition-FamilyCut}.mkv\". An episode goes into its show's folder and season folder in the clean TV "
+            "library, as \"Show {edition-FamilyCut}\\Season 1\\<episode>.mkv\". Anything in the TV library counts as "
+            "an episode and anything in the movie library as a movie; a file from anywhere else is an episode when "
+            "its name has an episode number (S01E02 or 1x02).")).grid(row=R + 1, column=0, columnspan=3, sticky="w")
+        if borrowed:
+            ttk.Label(box, style="Muted.TLabel", text="Filled in from ProfMute's settings.").grid(
+                row=R + 2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        rows = (("movies", "Movies"), ("clean_movies", "Clean movies"), ("tv", "TV shows"), ("clean_tv", "Clean TV shows"))
+        vars_ = {}
+        for r, (key, label) in enumerate(rows, R + 3):
+            var = vars_[key] = tk.StringVar(value=libs.get(key, ""))
+            ttk.Label(box, text=label).grid(row=r, column=0, sticky="w", pady=4)
+            ttk.Entry(box, textvariable=var, width=60).grid(row=r, column=1, sticky="ew", padx=8, pady=(12 if r == R + 3 else 0, 0))
+
+            def browse(var=var, label=label):
+                p = filedialog.askdirectory(parent=win, title=f"Choose the {label.lower()} library folder",
+                                            initialdir=var.get().strip() or None)
+                if p:
+                    var.set(str(Path(p)))
+            ttk.Button(box, text="Browse...", command=browse).grid(row=r, column=2, sticky="ew",
+                                                                   pady=(12 if r == R + 3 else 0, 0))
+        ttk.Label(box, style="Muted.TLabel", text="Leave a clean library empty and those family copies go next to "
+                                                  "their originals.").grid(row=R + 7, column=1, columnspan=2, sticky="w",
+                                                                           padx=8, pady=(4, 0))
+
+        # what encodes the family copy's picture (familycut_cut.VIDEO)
+        ttk.Label(box, text="Making the family copy", style="Head.TLabel").grid(row=R + 14, column=0, columnspan=3,
+                                                                                sticky="w", pady=(22, 6))
+        gpu_ok = fc.gpu_can_encode()
+        encoder = tk.StringVar(value=fc.load_encoder() if gpu_ok else "cpu")
+        enc_box = ttk.Frame(box)
+        enc_box.grid(row=R + 15, column=0, columnspan=3, sticky="w")
+        ttk.Radiobutton(enc_box, variable=encoder, value="cpu", text="CPU: smaller file, slower (about the size of "
+                        "the original; Eternals: about 19 min)").pack(anchor="w", pady=2)
+        ttk.Radiobutton(enc_box, variable=encoder, value="gpu", state="normal" if gpu_ok else "disabled",
+                        text="Graphics card: about twice as fast, but the file comes out about twice as big "
+                             "(Eternals: about 8 min)").pack(anchor="w", pady=2)
+        ttk.Label(box, style="Muted.TLabel", wraplength=640, justify="left", text=(
+            "The picture looks the same either way." if gpu_ok else
+            "The graphics card choice needs an NVIDIA card; none that can encode video was found.")).grid(
+            row=R + 16, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
+        plex_url, plex_token = self.plex_rows(box, R + 8)
+
+        def save():
+            try:
+                url, token = plexscan.server_url(plex_url.get()), plex_token.get().strip()
+            except plexscan.PlexError as e:
+                return messagebox.showerror("FamilyCut", str(e), parent=win)
+            if bool(url) != bool(token):
+                return messagebox.showerror("FamilyCut", "For the Plex server, fill in both the address and the "
+                                            "token, or leave both empty.", parent=win)
+            new = {k: str(Path(v.get().strip().strip('"'))) for k, v in vars_.items() if v.get().strip()}
+            missing = [label for key, label in rows if key in new and not Path(new[key]).is_dir()]
+            if missing and not messagebox.askyesno("FamilyCut", "These folders were not found: " + ", ".join(missing)
+                                                   + ".\n\nSave them anyway (a network drive that is offline)?", parent=win):
+                return
+            for a, b in (("movies", "clean_movies"), ("tv", "clean_tv")):
+                if a in new and b in new and (fc.inside(new[b], new[a]) or fc.inside(new[a], new[b])):
+                    return messagebox.showerror("FamilyCut", "A clean library cannot be inside its original library "
+                                                "(or the other way round).", parent=win)
+            fc.save_settings(libraries=new, encoder=encoder.get(), flag={**flag_opts, "passionate_kiss": passionate.get()},
+                             plex={"url": url, "token": token} if url else {})
+            self.saved.configure(text="Settings saved.")
+            win.destroy()
+
+        buttons = ttk.Frame(box)
+        buttons.grid(row=R + 17, column=0, columnspan=3, sticky="e", pady=(16, 0))
+        ttk.Button(buttons, text="Save", command=save).pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="left", padx=(8, 0))
+        win.grab_set()
+
+    def plex_rows(self, box, row):
+        """The Plex server rows of Settings (grid rows row .. row+5): address, token (hidden unless "Show"), and a
+        Test button. Like ProfMute's (profmute_gui.plex_rows). -> (address var, token var)"""
+        plex = fc.load_plex()
+        ttk.Label(box, text="Plex server (optional)", style="Head.TLabel").grid(row=row, column=0, columnspan=3,
+                                                                               sticky="w", pady=(22, 6))
+        ttk.Label(box, wraplength=640, justify="left", text=(
+            "Plex often does not notice new files on a network drive by itself. Give FamilyCut your Plex server's "
+            "address and token, and after each family copy it asks Plex to scan just that copy's folder, so it shows "
+            "up within seconds. Only your own server is contacted." + (
+                "\nFilled in from ProfMute's settings." if plex and "plex" not in fc.load_settings() else ""))).grid(
+            row=row + 1, column=0, columnspan=3, sticky="w")
+        url, token, status = tk.StringVar(value=plex.get("url", "")), tk.StringVar(value=plex.get("token", "")), tk.StringVar()
+        ttk.Label(box, text="Address").grid(row=row + 2, column=0, sticky="w", pady=(10, 4))
+        ttk.Entry(box, textvariable=url, width=60).grid(row=row + 2, column=1, sticky="ew", padx=8, pady=(10, 4))
+        ttk.Label(box, text="Token").grid(row=row + 3, column=0, sticky="w", pady=4)
+        entry = ttk.Entry(box, textvariable=token, width=60, show="•")
+        entry.grid(row=row + 3, column=1, sticky="ew", padx=8)
+        shown = tk.BooleanVar(value=False)
+        ttk.Checkbutton(box, text="Show", variable=shown,
+                        command=lambda: entry.configure(show="" if shown.get() else "•")).grid(
+            row=row + 3, column=2, sticky="w")
+        ttk.Label(box, style="Muted.TLabel", wraplength=560, justify="left", text=(
+            "The address is like 192.168.1.20; Plex's usual port, 32400, is added. If your server uses another "
+            "port, add it after a colon: 192.168.1.20:32401. " + plexscan.TOKEN_HELP)).grid(
+            row=row + 4, column=1, columnspan=2, sticky="w", padx=8, pady=(4, 0))
+
+        def test():
+            try:
+                address, key = plexscan.server_url(url.get()), token.get().strip()
+            except plexscan.PlexError as e:
+                return status.set(str(e))
+            if not address or not key:
+                return status.set("Fill in both the address and the token first.")
+            status.set("Asking Plex...")
+            button.state(["disabled"])
+            answer = []
+
+            def work():
+                try:
+                    name, titles = plexscan.check(address, key, "FamilyCut")
+                    answer.append(f"Connected to \"{name}\". Its libraries: " + (", ".join(titles) or "none") + ".")
+                except plexscan.PlexError as e:
+                    answer.append(str(e))
+            threading.Thread(target=work, daemon=True).start()
+
+            def wait():
+                if not box.winfo_exists():
+                    return
+                if not answer:
+                    return box.after(100, wait)
+                status.set(answer[0])
+                button.state(["!disabled"])
+            box.after(100, wait)
+
+        button = ttk.Button(box, text="Test", command=test)
+        button.grid(row=row + 5, column=0, sticky="w", pady=(10, 0))
+        ttk.Label(box, textvariable=status, wraplength=560, justify="left").grid(row=row + 5, column=1, columnspan=2,
+                                                                                sticky="w", padx=8, pady=(10, 0))
+        return url, token
+
+    def close(self):
+        if self.player:
+            self.player.close()
+        fc.save(self.path, self.data)
+        self.destroy()
+
+
+def main():
+    arg = sys.argv[1] if len(sys.argv) > 1 else None
+    if not arg:
+        tk.Tk().withdraw()
+        arg = filedialog.askopenfilename(title="Open a movie's FamilyCut results",
+                                         filetypes=[("FamilyCut results", "*.familycut.json"), ("All files", "*.*")])
+        if not arg:
+            return
+    p = Path(arg)
+    if not p.name.endswith(".familycut.json"):
+        p = fc.results_path(p)
+    if not p.exists():
+        messagebox.showerror("FamilyCut", f"No results found: {p}\nScan the movie first.")
+        return
+    Review(p).mainloop()
+
+
+if __name__ == "__main__":
+    main()
