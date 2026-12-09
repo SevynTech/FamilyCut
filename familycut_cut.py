@@ -53,6 +53,43 @@ VIDEO = {
             "-spatial-aq", "1", "-temporal-aq", "1", "-rc-lookahead", "32", "-bf", "3", "-b_ref_mode", "middle"],
 }
 SIZE = {"cpu": 1.1, "gpu": 2.0}   # about how big the copy comes out next to the original
+# An HDR movie (PQ or HLG) stays HDR: HEVC 10-bit with its colour information and HDR10 brightness data (H.264 has
+# no HDR). The CPU is slow at this (a 4K movie can take many hours), the graphics card fast. A 10-bit movie that is
+# not HDR is made as ordinary 8-bit H.264, like any other.
+HDR_VIDEO = {
+    "cpu": ["-c:v", "libx265", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p10le",
+            "-x265-params", "hdr10-opt=1:repeat-headers=1:log-level=error"],
+    "gpu": ["-c:v", "hevc_nvenc", "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", "22", "-b:v", "0",
+            "-profile:v", "main10", "-pix_fmt", "p010le", "-spatial-aq", "1", "-rc-lookahead", "32", "-bf", "3"],
+}
+HDR_SIZE = {"cpu": 0.8, "gpu": 1.4}
+
+
+def dolby_vision(video):
+    """-> (profile, base-layer compatibility id) of a Dolby Vision stream, or (None, None)."""
+    for d in video.get("side_data_list") or []:
+        kind = (d.get("side_data_type") or "").lower()
+        if "dovi" in kind or "dolby" in kind:
+            return int(d.get("dv_profile") or 0), int(d.get("dv_bl_signal_compatibility_id") or 0)
+    return None, None
+
+
+def hdr_kind(video):
+    """"pq", "hlg" or None. Dolby Vision 8.1 / 8.4 carries an HDR10 / HLG picture even when the stream's own colour
+    tags are missing or wrong."""
+    trc = video.get("color_transfer")
+    if trc == "smpte2084":
+        return "pq"
+    if trc == "arib-std-b67":
+        return "hlg"
+    profile, compat = dolby_vision(video)
+    if profile in (7, 8) and compat in (1, 6):
+        return "pq"
+    if profile == 8 and compat == 4:
+        return "hlg"
+    return None
+
+
 CHUNK = 48000                    # sound samples handled at a time (per channel)
 
 
@@ -175,19 +212,25 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
     data = fc.load(results)
     movie = Path(data["movie"])
     video, audio, length = probe(movie)
-    if int(video.get("bits_per_raw_sample") or 8) > 8 or video.get("pix_fmt") not in ("yuv420p", "yuvj420p") \
-            or video.get("color_transfer") in ("smpte2084", "arib-std-b67"):
-        sys.exit("This movie is 10-bit or HDR; FamilyCut can only cut ordinary (8-bit) movies so far.")
+    hdr = hdr_kind(video)
+    dv = dolby_vision(video)[0]
+    if dv == 5:
+        sys.exit("This movie is Dolby Vision profile 5, which has no ordinary HDR picture underneath: FamilyCut "
+                 "cannot keep its colours right. A copy of the movie in HDR10 or SDR can be cut.")
     encoder = encoder or fc.load_encoder()
     if encoder == "gpu" and not fc.gpu_can_encode():
         say("The graphics card cannot encode video on this computer (it needs an NVIDIA card); using the CPU.")
         encoder = "cpu"
+    if hdr:
+        say("This movie is HDR: the copy stays HDR (HEVC 10-bit)" + (", with the Dolby Vision layer left out (the "
+            "HDR10 picture under it is kept)" if dv else "") + "." + (" On the CPU that is slow: the graphics card "
+            "(Settings) is much faster for HDR." if encoder == "cpu" and fc.gpu_can_encode() else ""))
     out = Path(out) if out else out_path(movie, part)
     out_srt = out.with_name(out.stem + ".en.srt")
     if out.exists() and not force:
         sys.exit(f"{out} is already there; use --force to make it again.")
     out.parent.mkdir(parents=True, exist_ok=True)
-    need = movie.stat().st_size * (SIZE[encoder] + 0.4) * ((part[1] - part[0]) / length if part else 1)
+    need = movie.stat().st_size * ((HDR_SIZE if hdr else SIZE)[encoder] + 0.4) * ((part[1] - part[0]) / length if part else 1)
     if shutil.disk_usage(out.parent).free < need + 500e6:
         sys.exit(f"Not enough free space in {out.parent}: about {need / 1e9:.1f} GB is needed.")
 
@@ -250,6 +293,9 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
                    ("color_space", "-colorspace"), ("color_range", "-color_range")):
         if video.get(k) and video[k] != "unknown":
             color += [opt, video[k]]
+    if hdr:                       # HDR colours said plainly (Dolby Vision files are often tagged wrong underneath)
+        color = ["-color_primaries", "bt2020", "-color_trc", "smpte2084" if hdr == "pq" else "arib-std-b67",
+                 "-colorspace", "bt2020nc", "-color_range", "tv"]
     work = out.with_name(out.stem + ".log")
     enc = [fc.tool("ffmpeg"), "-y", "-nostats", "-progress", "pipe:1"] + seek + [
         "-i", str(movie),
@@ -257,7 +303,7 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
         "-i", "pipe:0",
         "-map", "0:v:0", "-map", "1:a:0",
         "-vf", f"select='{'*'.join(keep)}',setpts=N/FRAME_RATE/TB",
-        "-fps_mode", "cfr"] + VIDEO[encoder] + ["-pix_fmt", "yuv420p"] + color + [
+        "-fps_mode", "cfr"] + (HDR_VIDEO[encoder] if hdr else VIDEO[encoder] + ["-pix_fmt", "yuv420p"]) + color + [
         "-c:a", "aac", "-b:a", str(bitrate),
         "-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"title={movie.stem} ({EDITION})",
         "-metadata:s:a:0", f"language={(audio.get('tags') or {}).get('language', 'und')}",

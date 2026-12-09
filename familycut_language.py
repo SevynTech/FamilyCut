@@ -19,7 +19,7 @@ from pathlib import Path
 
 import familycut as fc
 
-WORK = fc.HERE / "work"
+WORK = fc.WORK
 
 
 def profmute_python(pm):
@@ -51,9 +51,7 @@ def word_changes(data, cues):
 
 
 def work_dir(movie):
-    movie = Path(movie)
-    key = hashlib.sha1(os.path.normcase(os.path.abspath(movie)).encode()).hexdigest()[:8]
-    return WORK / f"{movie.stem[:40]}-{key}"
+    return fc.movie_dir(movie)
 
 
 def seeds(data):

@@ -33,7 +33,49 @@ AROUND = 3.0                       # seconds played before and after the cut
 PREVIEW_SIDE = 5.0                 # seconds kept on each side of the cut in "Preview the cut"
 
 
+def dark_style(root):
+    """The dark look, shared by every FamilyCut window."""
+    s = ttk.Style(root)
+    s.theme_use("clam")
+    s.configure(".", background=DARK["bg"], foreground=DARK["fg"], fieldbackground=DARK["field"],
+                bordercolor=DARK["border"], lightcolor=DARK["border"], darkcolor=DARK["border"])
+    s.configure("Treeview", background=DARK["field"], fieldbackground=DARK["field"], foreground=DARK["fg"],
+                rowheight=26, borderwidth=0)
+    s.configure("Treeview.Heading", background=DARK["button"], foreground=DARK["fg"], relief="flat")
+    s.map("Treeview", background=[("selected", DARK["accent"])], foreground=[("selected", "white")])
+    s.configure("TButton", background=DARK["button"], foreground=DARK["fg"], padding=(8, 4), relief="flat")
+    s.map("TButton", background=[("active", DARK["hover"]), ("disabled", DARK["bg"])],
+          foreground=[("disabled", DARK["muted"])])
+    s.configure("Big.TButton", font=("Segoe UI", 10, "bold"))
+    s.configure("TRadiobutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11))
+    s.map("TRadiobutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])])
+    s.configure("TCheckbutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
+                indicatorbackground=DARK["field"], indicatorforeground=DARK["fg"])
+    s.map("TCheckbutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],
+          indicatorbackground=[("active", DARK["hover"])])
+    s.configure("TEntry", fieldbackground=DARK["field"], foreground=DARK["fg"], insertcolor=DARK["fg"])
+    s.configure("TCombobox", fieldbackground=DARK["field"], background=DARK["button"], foreground=DARK["fg"],
+                arrowcolor=DARK["fg"])
+    s.map("TCombobox", fieldbackground=[("readonly", DARK["field"])], foreground=[("readonly", DARK["fg"])],
+          selectbackground=[("readonly", DARK["field"])], selectforeground=[("readonly", DARK["fg"])])
+    root.option_add("*TCombobox*Listbox.background", DARK["field"])
+    root.option_add("*TCombobox*Listbox.foreground", DARK["fg"])
+    root.option_add("*TCombobox*Listbox.selectBackground", DARK["accent"])
+    s.configure("Muted.TLabel", foreground=DARK["muted"])
+    s.configure("Head.TLabel", font=("Segoe UI", 14, "bold"))
+    s.configure("Why.TLabel", foreground=DARK["flag"], font=("Segoe UI", 11))
+    s.configure("Pos.TLabel", font=("Consolas", 12))
+    s.configure("TNotebook", background=DARK["bg"], borderwidth=0)
+    s.configure("TNotebook.Tab", background=DARK["button"], foreground=DARK["fg"], padding=(10, 5))
+    s.map("TNotebook.Tab", background=[("selected", DARK["accent"]), ("active", DARK["hover"])],
+          foreground=[("selected", "white")])
+    s.configure("TProgressbar", background=DARK["accent"], troughcolor=DARK["field"])
+
+
 class Review(tk.Tk):
+    exit_code = 0                    # 3: make the family copy now (the start screen does it)
+    from_home = False                # opened from the start screen (familycut_home.py)
+
     def __init__(self, path):
         super().__init__()
         self.path = Path(path)
@@ -74,36 +116,7 @@ class Review(tk.Tk):
 
     # ------------------------------------------------------------------ look
     def style(self):
-        s = ttk.Style(self)
-        s.theme_use("clam")
-        s.configure(".", background=DARK["bg"], foreground=DARK["fg"], fieldbackground=DARK["field"],
-                    bordercolor=DARK["border"], lightcolor=DARK["border"], darkcolor=DARK["border"])
-        s.configure("Treeview", background=DARK["field"], fieldbackground=DARK["field"], foreground=DARK["fg"],
-                    rowheight=26, borderwidth=0)
-        s.configure("Treeview.Heading", background=DARK["button"], foreground=DARK["fg"], relief="flat")
-        s.map("Treeview", background=[("selected", DARK["accent"])], foreground=[("selected", "white")])
-        s.configure("TButton", background=DARK["button"], foreground=DARK["fg"], padding=(8, 4), relief="flat")
-        s.map("TButton", background=[("active", DARK["hover"]), ("disabled", DARK["bg"])],
-              foreground=[("disabled", DARK["muted"])])
-        s.configure("Big.TButton", font=("Segoe UI", 10, "bold"))
-        s.configure("TRadiobutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11))
-        s.map("TRadiobutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])])
-        s.configure("TCheckbutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
-                    indicatorbackground=DARK["field"], indicatorforeground=DARK["fg"])
-        s.map("TCheckbutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],
-              indicatorbackground=[("active", DARK["hover"])])
-        s.configure("TEntry", fieldbackground=DARK["field"], foreground=DARK["fg"], insertcolor=DARK["fg"])
-        s.configure("TCombobox", fieldbackground=DARK["field"], background=DARK["button"], foreground=DARK["fg"],
-                    arrowcolor=DARK["fg"])
-        s.map("TCombobox", fieldbackground=[("readonly", DARK["field"])], foreground=[("readonly", DARK["fg"])],
-              selectbackground=[("readonly", DARK["field"])], selectforeground=[("readonly", DARK["fg"])])
-        self.option_add("*TCombobox*Listbox.background", DARK["field"])
-        self.option_add("*TCombobox*Listbox.foreground", DARK["fg"])
-        self.option_add("*TCombobox*Listbox.selectBackground", DARK["accent"])
-        s.configure("Muted.TLabel", foreground=DARK["muted"])
-        s.configure("Head.TLabel", font=("Segoe UI", 14, "bold"))
-        s.configure("Why.TLabel", foreground=DARK["flag"], font=("Segoe UI", 11))
-        s.configure("Pos.TLabel", font=("Consolas", 12))
+        dark_style(self)
 
     def build(self):
         left = ttk.Frame(self, padding=(10, 10, 0, 10))
@@ -138,6 +151,9 @@ class Review(tk.Tk):
         self.lang_btn.pack(side="left")
         self.lang_note = ttk.Label(lang, style="Muted.TLabel", text=fl.summary(self.data))
         self.lang_note.pack(side="left", padx=12)
+        if self.from_home:
+            ttk.Button(lang, text="Done: make the family copy", style="Big.TButton", command=self.make_now).pack(
+                side="right")
 
         body = ttk.Frame(right)
         body.pack(fill="both", expand=True)
@@ -513,7 +529,7 @@ class Review(tk.Tk):
 
     def set_fade(self):
         self.decision()["fade"] = float(self.fade.get().split()[0])
-        fc.save(self.path, self.data)
+        self.save()
         self.saved.configure(text="Saved.")
         self.update_choices()
 
@@ -635,7 +651,7 @@ class Review(tk.Tk):
             d["say"] = self.say.get().strip()
         else:
             d.pop("say", None)
-        fc.save(self.path, self.data)
+        self.save()
         self.tree.set(str(self.current["id"]), "choice", ACTION_SHORT[act])
         self.update_progress()
         self.saved.configure(text="Saved.")
@@ -679,7 +695,7 @@ class Review(tk.Tk):
         self.cut_changed()
 
     def cut_changed(self):
-        fc.save(self.path, self.data)
+        self.save()
         self.saved.configure(text="Saved.")
         if self.mode != "scene":                      # a playing scene keeps its stretch; the red part follows
             self.span = self.scene_span()
@@ -692,7 +708,7 @@ class Review(tk.Tk):
         """ProfMute's window for this movie: listen, its questions, the transcript (familycut_language)."""
         if self.language:
             return
-        fc.save(self.path, self.data)    # the word swaps chosen so far go to ProfMute
+        self.save()    # the word swaps chosen so far go to ProfMute
         try:
             self.language = fl.open_profmute(self.path, self.data)
         except RuntimeError as e:
@@ -714,184 +730,225 @@ class Review(tk.Tk):
                                  + fl.summary(self.data))
 
     def edit_settings(self):
-        """Settings that last: what the scan flags besides what it always flags (familycut.load_flag_options), where
-        the Plex libraries are, so each family copy goes to the right clean library (familycut.load_libraries; until
-        set here, ProfMute's are used), the Plex server told to scan each new copy (familycut.load_plex; likewise),
-        and what encodes the copy's picture."""
-        win = tk.Toplevel(self)
-        win.title("FamilyCut - Settings")
-        win.transient(self)
-        win.configure(bg=DARK["bg"])
-        win.resizable(True, False)
-        box = ttk.Frame(win, padding=18)
-        box.pack(fill="both", expand=True)
-        box.columnconfigure(1, weight=1)
-        libs = fc.load_libraries()
-        borrowed = libs and "libraries" not in fc.load_settings()
+        edit_settings(self, lambda: self.saved.configure(text="Settings saved."))
 
-        # what the scan flags (familycut.FLAG_OPTIONS; the rest is always flagged)
-        ttk.Label(box, text="What to flag", style="Head.TLabel").grid(row=0, column=0, columnspan=3, sticky="w",
-                                                                     pady=(0, 6))
-        ttk.Label(box, wraplength=640, justify="left", text=(
-            "Always flagged: sex scenes, nudity, two men or two women kissing, and talk of a same-sex husband, "
-            "wife, boyfriend or girlfriend.")).grid(row=1, column=0, columnspan=3, sticky="w")
-        flag_opts = fc.load_flag_options()
-        passionate = tk.BooleanVar(value=flag_opts["passionate_kiss"])
-        ttk.Checkbutton(box, variable=passionate, text="Also flag passionate kisses between a man and a woman").grid(
-            row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        ttk.Label(box, style="Muted.TLabel", wraplength=640, justify="left", text=(
-            "Making out, kissing as part of sex, or a kiss that goes on for 12 seconds or more. An ordinary movie "
-            "kiss is not flagged. Used the next time a movie is scanned.")).grid(
-            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+    def save(self):
+        """Save the choices made here into the results file as it is now (a scan or a make may have written to it
+        since this window opened: only what this window owns is replaced)."""
+        try:
+            fresh = fc.load(self.path)
+        except (OSError, ValueError):
+            fresh = dict(self.data)
+        fresh["decisions"] = self.data["decisions"]
+        if self.data.get("language"):
+            fresh["language"] = {**(fresh.get("language") or {}), **self.data["language"]} \
+                if (fresh.get("language") or {}).get("review") == self.data["language"].get("review") \
+                else self.data["language"]
+        fc.save(self.path, fresh)
 
-        R = 4                     # the rows below start here
-        ttk.Label(box, text="Plex libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
-                                                                       pady=(22, 6))
-        ttk.Label(box, wraplength=640, justify="left", text=(
-            "Tell FamilyCut where your Plex libraries are, and each family copy goes to the right clean library by "
-            "itself.\n\nA movie goes into its own folder in the clean movie library, as \"Movie (Year) "
-            "{edition-FamilyCut}.mkv\". An episode goes into its show's folder and season folder in the clean TV "
-            "library, as \"Show {edition-FamilyCut}\\Season 1\\<episode>.mkv\". Anything in the TV library counts as "
-            "an episode and anything in the movie library as a movie; a file from anywhere else is an episode when "
-            "its name has an episode number (S01E02 or 1x02).")).grid(row=R + 1, column=0, columnspan=3, sticky="w")
-        if borrowed:
-            ttk.Label(box, style="Muted.TLabel", text="Filled in from ProfMute's settings.").grid(
-                row=R + 2, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        rows = (("movies", "Movies"), ("clean_movies", "Clean movies"), ("tv", "TV shows"), ("clean_tv", "Clean TV shows"))
-        vars_ = {}
-        for r, (key, label) in enumerate(rows, R + 3):
-            var = vars_[key] = tk.StringVar(value=libs.get(key, ""))
-            ttk.Label(box, text=label).grid(row=r, column=0, sticky="w", pady=4)
-            ttk.Entry(box, textvariable=var, width=60).grid(row=r, column=1, sticky="ew", padx=8, pady=(12 if r == R + 3 else 0, 0))
-
-            def browse(var=var, label=label):
-                p = filedialog.askdirectory(parent=win, title=f"Choose the {label.lower()} library folder",
-                                            initialdir=var.get().strip() or None)
-                if p:
-                    var.set(str(Path(p)))
-            ttk.Button(box, text="Browse...", command=browse).grid(row=r, column=2, sticky="ew",
-                                                                   pady=(12 if r == R + 3 else 0, 0))
-        ttk.Label(box, style="Muted.TLabel", text="Leave a clean library empty and those family copies go next to "
-                                                  "their originals.").grid(row=R + 7, column=1, columnspan=2, sticky="w",
-                                                                           padx=8, pady=(4, 0))
-
-        # what encodes the family copy's picture (familycut_cut.VIDEO)
-        ttk.Label(box, text="Making the family copy", style="Head.TLabel").grid(row=R + 14, column=0, columnspan=3,
-                                                                                sticky="w", pady=(22, 6))
-        gpu_ok = fc.gpu_can_encode()
-        encoder = tk.StringVar(value=fc.load_encoder() if gpu_ok else "cpu")
-        enc_box = ttk.Frame(box)
-        enc_box.grid(row=R + 15, column=0, columnspan=3, sticky="w")
-        ttk.Radiobutton(enc_box, variable=encoder, value="cpu", text="CPU: smaller file, slower (about the size of "
-                        "the original; Eternals: about 19 min)").pack(anchor="w", pady=2)
-        ttk.Radiobutton(enc_box, variable=encoder, value="gpu", state="normal" if gpu_ok else "disabled",
-                        text="Graphics card: about twice as fast, but the file comes out about twice as big "
-                             "(Eternals: about 8 min)").pack(anchor="w", pady=2)
-        ttk.Label(box, style="Muted.TLabel", wraplength=640, justify="left", text=(
-            "The picture looks the same either way." if gpu_ok else
-            "The graphics card choice needs an NVIDIA card; none that can encode video was found.")).grid(
-            row=R + 16, column=0, columnspan=3, sticky="w", pady=(4, 0))
-
-        plex_url, plex_token = self.plex_rows(box, R + 8)
-
-        def save():
-            try:
-                url, token = plexscan.server_url(plex_url.get()), plex_token.get().strip()
-            except plexscan.PlexError as e:
-                return messagebox.showerror("FamilyCut", str(e), parent=win)
-            if bool(url) != bool(token):
-                return messagebox.showerror("FamilyCut", "For the Plex server, fill in both the address and the "
-                                            "token, or leave both empty.", parent=win)
-            new = {k: str(Path(v.get().strip().strip('"'))) for k, v in vars_.items() if v.get().strip()}
-            missing = [label for key, label in rows if key in new and not Path(new[key]).is_dir()]
-            if missing and not messagebox.askyesno("FamilyCut", "These folders were not found: " + ", ".join(missing)
-                                                   + ".\n\nSave them anyway (a network drive that is offline)?", parent=win):
-                return
-            for a, b in (("movies", "clean_movies"), ("tv", "clean_tv")):
-                if a in new and b in new and (fc.inside(new[b], new[a]) or fc.inside(new[a], new[b])):
-                    return messagebox.showerror("FamilyCut", "A clean library cannot be inside its original library "
-                                                "(or the other way round).", parent=win)
-            fc.save_settings(libraries=new, encoder=encoder.get(), flag={**flag_opts, "passionate_kiss": passionate.get()},
-                             plex={"url": url, "token": token} if url else {})
-            self.saved.configure(text="Settings saved.")
-            win.destroy()
-
-        buttons = ttk.Frame(box)
-        buttons.grid(row=R + 17, column=0, columnspan=3, sticky="e", pady=(16, 0))
-        ttk.Button(buttons, text="Save", command=save).pack(side="left")
-        ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="left", padx=(8, 0))
-        win.grab_set()
-
-    def plex_rows(self, box, row):
-        """The Plex server rows of Settings (grid rows row .. row+5): address, token (hidden unless "Show"), and a
-        Test button. Like ProfMute's (profmute_gui.plex_rows). -> (address var, token var)"""
-        plex = fc.load_plex()
-        ttk.Label(box, text="Plex server (optional)", style="Head.TLabel").grid(row=row, column=0, columnspan=3,
-                                                                               sticky="w", pady=(22, 6))
-        ttk.Label(box, wraplength=640, justify="left", text=(
-            "Plex often does not notice new files on a network drive by itself. Give FamilyCut your Plex server's "
-            "address and token, and after each family copy it asks Plex to scan just that copy's folder, so it shows "
-            "up within seconds. Only your own server is contacted." + (
-                "\nFilled in from ProfMute's settings." if plex and "plex" not in fc.load_settings() else ""))).grid(
-            row=row + 1, column=0, columnspan=3, sticky="w")
-        url, token, status = tk.StringVar(value=plex.get("url", "")), tk.StringVar(value=plex.get("token", "")), tk.StringVar()
-        ttk.Label(box, text="Address").grid(row=row + 2, column=0, sticky="w", pady=(10, 4))
-        ttk.Entry(box, textvariable=url, width=60).grid(row=row + 2, column=1, sticky="ew", padx=8, pady=(10, 4))
-        ttk.Label(box, text="Token").grid(row=row + 3, column=0, sticky="w", pady=4)
-        entry = ttk.Entry(box, textvariable=token, width=60, show="•")
-        entry.grid(row=row + 3, column=1, sticky="ew", padx=8)
-        shown = tk.BooleanVar(value=False)
-        ttk.Checkbutton(box, text="Show", variable=shown,
-                        command=lambda: entry.configure(show="" if shown.get() else "•")).grid(
-            row=row + 3, column=2, sticky="w")
-        ttk.Label(box, style="Muted.TLabel", wraplength=560, justify="left", text=(
-            "The address is like 192.168.1.20; Plex's usual port, 32400, is added. If your server uses another "
-            "port, add it after a colon: 192.168.1.20:32401. " + plexscan.TOKEN_HELP)).grid(
-            row=row + 4, column=1, columnspan=2, sticky="w", padx=8, pady=(4, 0))
-
-        def test():
-            try:
-                address, key = plexscan.server_url(url.get()), token.get().strip()
-            except plexscan.PlexError as e:
-                return status.set(str(e))
-            if not address or not key:
-                return status.set("Fill in both the address and the token first.")
-            status.set("Asking Plex...")
-            button.state(["disabled"])
-            answer = []
-
-            def work():
-                try:
-                    name, titles = plexscan.check(address, key, "FamilyCut")
-                    answer.append(f"Connected to \"{name}\". Its libraries: " + (", ".join(titles) or "none") + ".")
-                except plexscan.PlexError as e:
-                    answer.append(str(e))
-            threading.Thread(target=work, daemon=True).start()
-
-            def wait():
-                if not box.winfo_exists():
-                    return
-                if not answer:
-                    return box.after(100, wait)
-                status.set(answer[0])
-                button.state(["!disabled"])
-            box.after(100, wait)
-
-        button = ttk.Button(box, text="Test", command=test)
-        button.grid(row=row + 5, column=0, sticky="w", pady=(10, 0))
-        ttk.Label(box, textvariable=status, wraplength=560, justify="left").grid(row=row + 5, column=1, columnspan=2,
-                                                                                sticky="w", padx=8, pady=(10, 0))
-        return url, token
+    def make_now(self):
+        """Close and have the start screen make the family copy (exit code 3: familycut_home.MAKE_NOW)."""
+        self.exit_code = 3
+        self.close()
 
     def close(self):
         if self.player:
             self.player.close()
-        fc.save(self.path, self.data)
+        self.save()
         self.destroy()
 
 
+def edit_settings(root, on_saved=None):
+    """Settings that last: what the scan flags besides what it always flags (familycut.load_flag_options), where
+    the Plex libraries are, so each family copy goes to the right clean library (familycut.load_libraries; until
+    set here, ProfMute's are used), the Plex server told to scan each new copy (familycut.load_plex; likewise),
+    and what encodes the copy's picture."""
+    win = tk.Toplevel(root)
+    win.title("FamilyCut - Settings")
+    win.transient(root)
+    win.configure(bg=DARK["bg"])
+    win.resizable(True, False)
+    outer = ttk.Frame(win, padding=14)
+    outer.pack(fill="both", expand=True)
+    tabs = ttk.Notebook(outer)
+    tabs.pack(fill="both", expand=True)
+    flag_tab, box, copy_tab = (ttk.Frame(tabs, padding=18) for _ in range(3))
+    tabs.add(flag_tab, text="  What to flag  ")
+    tabs.add(box, text="  Plex  ")
+    tabs.add(copy_tab, text="  Making the copy  ")
+    box.columnconfigure(1, weight=1)
+    libs = fc.load_libraries()
+    borrowed = libs and "libraries" not in fc.load_settings()
+
+    # what the scan flags (familycut.FLAG_OPTIONS; the rest is always flagged)
+    ttk.Label(flag_tab, text="What to flag", style="Head.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 6))
+    ttk.Label(flag_tab, wraplength=640, justify="left", text=(
+        "Always flagged: sex scenes, nudity, two men or two women kissing, and talk of a same-sex husband, "
+        "wife, boyfriend or girlfriend.")).grid(row=1, column=0, sticky="w")
+    flag_opts = fc.load_flag_options()
+    passionate = tk.BooleanVar(value=flag_opts["passionate_kiss"])
+    ttk.Checkbutton(flag_tab, variable=passionate, text="Also flag passionate kisses between a man and a woman").grid(
+        row=2, column=0, sticky="w", pady=(14, 0))
+    ttk.Label(flag_tab, style="Muted.TLabel", wraplength=640, justify="left", text=(
+        "Making out, kissing as part of sex, or a kiss that goes on for 12 seconds or more. An ordinary movie "
+        "kiss is not flagged.")).grid(row=3, column=0, sticky="w", pady=(4, 0))
+    provocative = tk.BooleanVar(value=flag_opts["provocative"])
+    ttk.Checkbutton(flag_tab, variable=provocative, text="Also flag provocative dancing or posing, even by one "
+                    "person").grid(row=4, column=0, sticky="w", pady=(14, 0))
+    ttk.Label(flag_tab, style="Muted.TLabel", wraplength=640, justify="left", text=(
+        "Stripping, pole or lap dancing, grinding, twerking, or posing in lingerie, even with clothes on. Ordinary "
+        "dancing at a party or a wedding is not flagged.")).grid(row=5, column=0, sticky="w", pady=(4, 0))
+    ttk.Label(flag_tab, style="Muted.TLabel", wraplength=640, justify="left", text=(
+        "These choices are used the next time a movie is scanned. A movie already scanned keeps what it found; "
+        "scan it again to use new choices (your choices for scenes still flagged are kept).")).grid(
+        row=6, column=0, sticky="w", pady=(18, 0))
+
+    R = 4                     # the rows below start here
+    ttk.Label(box, text="Plex libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
+                                                                   pady=(0, 6))
+    ttk.Label(box, wraplength=640, justify="left", text=(
+        "Tell FamilyCut where your Plex libraries are, and each family copy goes to the right clean library by "
+        "itself.\n\nA movie goes into its own folder in the clean movie library, as \"Movie (Year) "
+        "{edition-FamilyCut}.mkv\". An episode goes into its show's folder and season folder in the clean TV "
+        "library, as \"Show {edition-FamilyCut}\\Season 1\\<episode>.mkv\". Anything in the TV library counts as "
+        "an episode and anything in the movie library as a movie; a file from anywhere else is an episode when "
+        "its name has an episode number (S01E02 or 1x02).")).grid(row=R + 1, column=0, columnspan=3, sticky="w")
+    if borrowed:
+        ttk.Label(box, style="Muted.TLabel", text="Filled in from ProfMute's settings.").grid(
+            row=R + 2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+    rows = (("movies", "Movies"), ("clean_movies", "Clean movies"), ("tv", "TV shows"), ("clean_tv", "Clean TV shows"))
+    vars_ = {}
+    for r, (key, label) in enumerate(rows, R + 3):
+        var = vars_[key] = tk.StringVar(value=libs.get(key, ""))
+        ttk.Label(box, text=label).grid(row=r, column=0, sticky="w", pady=4)
+        ttk.Entry(box, textvariable=var, width=60).grid(row=r, column=1, sticky="ew", padx=8, pady=(12 if r == R + 3 else 0, 0))
+
+        def browse(var=var, label=label):
+            p = filedialog.askdirectory(parent=win, title=f"Choose the {label.lower()} library folder",
+                                        initialdir=var.get().strip() or None)
+            if p:
+                var.set(str(Path(p)))
+        ttk.Button(box, text="Browse...", command=browse).grid(row=r, column=2, sticky="ew",
+                                                               pady=(12 if r == R + 3 else 0, 0))
+    ttk.Label(box, style="Muted.TLabel", text="Leave a clean library empty and those family copies go next to "
+                                              "their originals.").grid(row=R + 7, column=1, columnspan=2, sticky="w",
+                                                                       padx=8, pady=(4, 0))
+
+    # what encodes the family copy's picture (familycut_cut.VIDEO)
+    ttk.Label(copy_tab, text="Making the family copy", style="Head.TLabel").grid(row=0, column=0, sticky="w",
+                                                                                 pady=(0, 6))
+    gpu_ok = fc.gpu_can_encode()
+    encoder = tk.StringVar(value=fc.load_encoder() if gpu_ok else "cpu")
+    enc_box = ttk.Frame(copy_tab)
+    enc_box.grid(row=1, column=0, sticky="w")
+    ttk.Radiobutton(enc_box, variable=encoder, value="cpu", text="CPU: smaller file, slower (about the size of "
+                    "the original; Eternals: about 19 min)").pack(anchor="w", pady=2)
+    ttk.Radiobutton(enc_box, variable=encoder, value="gpu", state="normal" if gpu_ok else "disabled",
+                    text="Graphics card: about twice as fast, but the file comes out about twice as big "
+                         "(Eternals: about 8 min)").pack(anchor="w", pady=2)
+    ttk.Label(copy_tab, style="Muted.TLabel", wraplength=640, justify="left", text=(
+        "The picture looks the same either way." if gpu_ok else
+        "The graphics card choice needs an NVIDIA card; none that can encode video was found.")).grid(
+        row=2, column=0, sticky="w", pady=(4, 0))
+
+    plex_url, plex_token = plex_rows(box, R + 8)
+
+    def save():
+        try:
+            url, token = plexscan.server_url(plex_url.get()), plex_token.get().strip()
+        except plexscan.PlexError as e:
+            return messagebox.showerror("FamilyCut", str(e), parent=win)
+        if bool(url) != bool(token):
+            return messagebox.showerror("FamilyCut", "For the Plex server, fill in both the address and the "
+                                        "token, or leave both empty.", parent=win)
+        new = {k: str(Path(v.get().strip().strip('"'))) for k, v in vars_.items() if v.get().strip()}
+        missing = [label for key, label in rows if key in new and not Path(new[key]).is_dir()]
+        if missing and not messagebox.askyesno("FamilyCut", "These folders were not found: " + ", ".join(missing)
+                                               + ".\n\nSave them anyway (a network drive that is offline)?", parent=win):
+            return
+        for a, b in (("movies", "clean_movies"), ("tv", "clean_tv")):
+            if a in new and b in new and (fc.inside(new[b], new[a]) or fc.inside(new[a], new[b])):
+                return messagebox.showerror("FamilyCut", "A clean library cannot be inside its original library "
+                                            "(or the other way round).", parent=win)
+        fc.save_settings(libraries=new, encoder=encoder.get(), flag={**flag_opts, "passionate_kiss": passionate.get(),
+                                                                "provocative": provocative.get()},
+                         plex={"url": url, "token": token} if url else {})
+        if on_saved:
+            on_saved()
+        win.destroy()
+
+    buttons = ttk.Frame(outer)
+    buttons.pack(anchor="e", pady=(12, 0))
+    ttk.Button(buttons, text="Save", command=save).pack(side="left")
+    ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="left", padx=(8, 0))
+    win.grab_set()
+
+def plex_rows(box, row):
+    """The Plex server rows of Settings (grid rows row .. row+5): address, token (hidden unless "Show"), and a
+    Test button. Like ProfMute's (profmute_gui.plex_rows). -> (address var, token var)"""
+    plex = fc.load_plex()
+    ttk.Label(box, text="Plex server (optional)", style="Head.TLabel").grid(row=row, column=0, columnspan=3,
+                                                                           sticky="w", pady=(20, 6))
+    ttk.Label(box, wraplength=640, justify="left", text=(
+        "Plex often does not notice new files on a network drive by itself. Give FamilyCut your Plex server's "
+        "address and token, and after each family copy it asks Plex to scan just that copy's folder, so it shows "
+        "up within seconds. Only your own server is contacted." + (
+            "\nFilled in from ProfMute's settings." if plex and "plex" not in fc.load_settings() else ""))).grid(
+        row=row + 1, column=0, columnspan=3, sticky="w")
+    url, token, status = tk.StringVar(value=plex.get("url", "")), tk.StringVar(value=plex.get("token", "")), tk.StringVar()
+    ttk.Label(box, text="Address").grid(row=row + 2, column=0, sticky="w", pady=(10, 4))
+    ttk.Entry(box, textvariable=url, width=60).grid(row=row + 2, column=1, sticky="ew", padx=8, pady=(10, 4))
+    ttk.Label(box, text="Token").grid(row=row + 3, column=0, sticky="w", pady=4)
+    entry = ttk.Entry(box, textvariable=token, width=60, show="•")
+    entry.grid(row=row + 3, column=1, sticky="ew", padx=8)
+    shown = tk.BooleanVar(value=False)
+    ttk.Checkbutton(box, text="Show", variable=shown,
+                    command=lambda: entry.configure(show="" if shown.get() else "•")).grid(
+        row=row + 3, column=2, sticky="w")
+    ttk.Label(box, style="Muted.TLabel", wraplength=560, justify="left", text=(
+        "The address is like 192.168.1.20; Plex's usual port, 32400, is added. If your server uses another "
+        "port, add it after a colon: 192.168.1.20:32401. " + plexscan.TOKEN_HELP)).grid(
+        row=row + 4, column=1, columnspan=2, sticky="w", padx=8, pady=(4, 0))
+
+    def test():
+        try:
+            address, key = plexscan.server_url(url.get()), token.get().strip()
+        except plexscan.PlexError as e:
+            return status.set(str(e))
+        if not address or not key:
+            return status.set("Fill in both the address and the token first.")
+        status.set("Asking Plex...")
+        button.state(["disabled"])
+        answer = []
+
+        def work():
+            try:
+                name, titles = plexscan.check(address, key, "FamilyCut")
+                answer.append(f"Connected to \"{name}\". Its libraries: " + (", ".join(titles) or "none") + ".")
+            except plexscan.PlexError as e:
+                answer.append(str(e))
+        threading.Thread(target=work, daemon=True).start()
+
+        def wait():
+            if not box.winfo_exists():
+                return
+            if not answer:
+                return box.after(100, wait)
+            status.set(answer[0])
+            button.state(["!disabled"])
+        box.after(100, wait)
+
+    button = ttk.Button(box, text="Test", command=test)
+    button.grid(row=row + 5, column=0, sticky="w", pady=(10, 0))
+    ttk.Label(box, textvariable=status, wraplength=560, justify="left").grid(row=row + 5, column=1, columnspan=2,
+                                                                            sticky="w", padx=8, pady=(10, 0))
+    return url, token
+
+
 def main():
-    arg = sys.argv[1] if len(sys.argv) > 1 else None
+    args = [a for a in sys.argv[1:] if a != "--from-home"]
+    Review.from_home = "--from-home" in sys.argv
+    arg = args[0] if args else None
     if not arg:
         tk.Tk().withdraw()
         arg = filedialog.askopenfilename(title="Open a movie's FamilyCut results",
@@ -904,7 +961,9 @@ def main():
     if not p.exists():
         messagebox.showerror("FamilyCut", f"No results found: {p}\nScan the movie first.")
         return
-    Review(p).mainloop()
+    app = Review(p)
+    app.mainloop()
+    sys.exit(app.exit_code)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ A movie's results live in one JSON file, <name>.familycut.json:
                           "words": [first, last] (word numbers in the line), "say": "spouse"}}}
 Nothing here changes the movie; cutting comes later.
 """
+import hashlib
 import json
 import os
 import re
@@ -206,9 +207,22 @@ def neighbour_shot(flag, t, direction):
     return later[0] if later else None
 
 
-def results_path(movie):
+WORK = HERE / "work"
+
+
+def movie_dir(movie):
+    """A movie's own folder in FamilyCut's work folder: its results, the scan's pictures and answers, and the
+    language check. Never next to the movie, so nothing lands in a Plex library."""
     movie = Path(movie)
-    return movie.with_name(movie.stem + ".familycut.json")
+    key = hashlib.sha1(os.path.normcase(os.path.abspath(movie)).encode()).hexdigest()[:8]
+    return WORK / f"{movie.stem[:40]}-{key}"
+
+
+def results_path(movie):
+    """The movie's results file: in its work folder (an older one next to the movie is still used)."""
+    movie = Path(movie)
+    beside = movie.with_name(movie.stem + ".familycut.json")
+    return beside if beside.exists() else movie_dir(movie) / (movie.stem + ".familycut.json")
 
 
 def load(path):
@@ -297,7 +311,8 @@ def load_plex():
 
 # What the scan flags besides what it always flags (sex scenes, nudity, same-sex kisses, same-sex partner talk):
 # choices in Settings, used when a movie is scanned.
-FLAG_OPTIONS = {"passionate_kiss": True}    # a passionate or sexual kiss between a man and a woman
+FLAG_OPTIONS = {"passionate_kiss": True,     # a passionate or sexual kiss between a man and a woman
+                "provocative": True}        # sexually provocative dancing or posing, even by one person
 
 
 def load_flag_options():
