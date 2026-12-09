@@ -2,8 +2,8 @@
 its JSON IPC pipe (exact position to the millisecond, seeking, frame steps). Without mpv, play() falls back to an
 ffplay window (no seek bar).
 
-mpv is not part of FamilyCut; setup_mpv() downloads the official Windows build (shinchiro/mpv-winbuild-cmake on
-GitHub) into tools\\mpv\\ when the user asks for it.
+mpv (the shinchiro/mpv-winbuild-cmake Windows build, GPL) comes with FamilyCut, in tools\\mpv\\; it runs as a
+separate program, unchanged.
 """
 import json
 import os
@@ -11,13 +11,11 @@ import queue
 import subprocess
 import threading
 import time
-import urllib.request
 from pathlib import Path
 
 import familycut as fc
 
 MPV_DIR = fc.HERE / "tools" / "mpv"
-MPV_RELEASES = "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest"
 
 
 def find_mpv():
@@ -25,26 +23,6 @@ def find_mpv():
         if p.exists():
             return p
     return None
-
-
-def setup_mpv(say=print):
-    """Download mpv (about 35 MB) into tools\\mpv\\ and unpack it with Windows' own tar. -> path of mpv.exe"""
-    with urllib.request.urlopen(MPV_RELEASES, timeout=30) as r:
-        release = json.load(r)
-    asset = next(a for a in release["assets"]
-                 if a["name"].startswith("mpv-x86_64-") and a["name"].endswith(".7z") and "-v3-" not in a["name"])
-    MPV_DIR.mkdir(parents=True, exist_ok=True)
-    archive = MPV_DIR / asset["name"]
-    say(f"Downloading the player (mpv {release['tag_name']}, {asset['size'] / 1e6:.0f} MB)...")
-    urllib.request.urlretrieve(asset["browser_download_url"], archive)
-    say("Unpacking...")
-    subprocess.run([str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "tar.exe"), "-xf",
-                    str(archive), "-C", str(MPV_DIR)], check=True, creationflags=fc.NO_WINDOW)
-    archive.unlink()
-    exe = MPV_DIR / "mpv.exe"
-    if not exe.exists():
-        raise RuntimeError("mpv.exe was not in the download")
-    return exe
 
 
 class _Pipe:

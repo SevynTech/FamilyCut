@@ -18,6 +18,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+__version__ = "1.0.0"
 HERE = Path(__file__).resolve().parent
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SHOT_SCORE = 0.3             # ffmpeg's scene-change score above which a frame starts a new shot (measured on frames
@@ -44,6 +45,9 @@ def tool(name):
     ff = shutil.which("ffmpeg")
     if ff and (Path(ff).parent / f"{name}.exe").exists():
         return str(Path(ff).parent / f"{name}.exe")
+    links = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Links" / f"{name}.exe"
+    if links.exists():                     # just installed by winget: not on this process's PATH yet
+        return str(links)
     raise FileNotFoundError(f"{name} not found; install ffmpeg (it comes with ffplay and ffprobe)")
 
 
@@ -238,12 +242,44 @@ def save(path, data):
     os.replace(tmp, path)
 
 
+PROFMUTE_MIN = (1, 8, 0)     # the first ProfMute with FamilyCut mode, --keep-review and --sound-only
+
+
+def profmute_version(folder):
+    """ProfMute's version in a folder, as numbers ((0,) when it cannot be read)."""
+    try:
+        m = re.search(r'^__version__\s*=\s*"([\d.]+)"', (Path(folder) / "profmute.py").read_text(encoding="utf-8"), re.M)
+        return tuple(int(x) for x in m.group(1).split(".")) if m else (0,)
+    except OSError:
+        return (0,)
+
+
+def profmute_places():
+    """Where ProfMute may be: PROFMUTE_DIR, where its installer puts it, and its project folder (development)."""
+    places = [os.environ.get("PROFMUTE_DIR"), Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "ProfMute",
+              r"C:\Projects\ProfMute"]
+    return [Path(d) for d in places if d and (Path(d) / "profmute.py").exists()]
+
+
 def find_profmute():
-    """ProfMute's program folder (it does the audio: muting and spoken word swaps), or None when it is not here."""
-    for d in (os.environ.get("PROFMUTE_DIR"), r"C:\Projects\ProfMute",
-              Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "ProfMute"):
-        if d and (Path(d) / "profmute.py").exists():
-            return Path(d)
+    """ProfMute's program folder (it cleans the language and runs the AI models FamilyCut shares): the first one new
+    enough for FamilyCut (PROFMUTE_MIN), else the first found (too old: FamilyCut says so), else None."""
+    places = profmute_places()
+    good = [d for d in places if profmute_version(d) >= PROFMUTE_MIN]
+    return (good or places or [None])[0]
+
+
+def profmute_problem():
+    """Why the language cannot be cleaned, in words for the user, or None when ProfMute is ready."""
+    pm = find_profmute()
+    if pm is None:
+        return ("ProfMute was not found. It cleans the language and comes with FamilyCut: run FamilyCut's installer "
+                "again to put it back.")
+    if profmute_version(pm) < PROFMUTE_MIN:
+        have = ".".join(map(str, profmute_version(pm)))
+        need = ".".join(map(str, PROFMUTE_MIN))
+        return (f"The ProfMute on this PC is version {have}; FamilyCut needs {need} or newer. Run FamilyCut's "
+                f"installer again to update it.")
     return None
 
 

@@ -15,3 +15,5 @@ log/
 test/tmp/
 test/profmute-test/
 test/*.json
+dist/
+FamilyCut.exe

@@ -70,14 +70,15 @@ def seeds(data):
 
 def open_profmute(results, data):
     """Open ProfMute's window for this movie. -> (process, result file) or raises RuntimeError with what is wrong."""
+    problem = fc.profmute_problem()
+    if problem:
+        raise RuntimeError(problem)
     pm = fc.find_profmute()
-    py = profmute_python(pm) if pm else None
+    py = profmute_python(pm)
     if not py:
-        raise RuntimeError("ProfMute was not found. It cleans the language and comes with FamilyCut; install it "
-                           "again, or set PROFMUTE_DIR to its folder.")
+        raise RuntimeError("ProfMute is installed but has not been set up yet: start ProfMute once from its desktop "
+                           "shortcut (it finishes setting itself up), then try again.")
     gui = pm / "profmute_gui.py"
-    if "--familycut" not in gui.read_text(encoding="utf-8", errors="replace"):
-        raise RuntimeError(f"The ProfMute in {pm} is too old to work with FamilyCut. Update ProfMute.")
     pyw = py.with_name("pythonw.exe")
     movie = Path(data["movie"])
     work = work_dir(movie)

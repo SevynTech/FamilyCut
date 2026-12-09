@@ -172,12 +172,10 @@ class Review(tk.Tk):
         self.no_player = tk.Frame(self.screen, bg="black")
         self.no_player_text = tk.Label(self.no_player, bg="black", fg=DARK["muted"], justify="center",
                                        font=("Segoe UI", 11), wraplength=SCREEN_W - 80,
-                                       text="The built-in player (with a seek bar) needs mpv, a free video player "
-                                            "(about 35 MB, kept in FamilyCut's tools folder).\nUntil then, scenes "
-                                            "play in a separate window without a seek bar.")
-        self.no_player_text.pack(pady=(110, 12))
-        self.setup_button = ttk.Button(self.no_player, text="Set up the player", command=self.setup_player)
-        self.setup_button.pack()
+                                       text="The built-in player (mpv, in FamilyCut's tools folder) is missing, so "
+                                            "scenes play in a separate window without a seek bar.\nInstall FamilyCut "
+                                            "again to put the player back.")
+        self.no_player_text.pack(pady=(130, 12))
 
         self.bar = tk.Canvas(parent, width=SCREEN_W, height=46, bg=DARK["field"], highlightthickness=0,
                              cursor="hand2")
@@ -304,22 +302,6 @@ class Review(tk.Tk):
             self.no_player.place_forget()
         else:
             self.no_player.place(relx=0, rely=0, relwidth=1, relheight=1)
-
-    def setup_player(self):
-        self.setup_button.configure(state="disabled")
-
-        def say(text):
-            self.after(0, lambda: self.no_player_text.configure(text=text))
-
-        def work():
-            try:
-                fp.setup_mpv(say)
-                self.after(0, self.player_ready)
-            except Exception as e:
-                say(f"The player could not be set up: {e}")
-                self.after(0, lambda: self.setup_button.configure(state="normal"))
-
-        threading.Thread(target=work, daemon=True).start()
 
     def player_ready(self):
         if self.player:

@@ -1,0 +1,128 @@
+"""Build what gets shared:  dist\\FamilyCut\\ (the program folder) and dist\\FamilyCut-Setup-<version>.exe (an
+installer for it, with ProfMute's installer inside; needs Inno Setup 6 and ProfMute's own build, see below).
+
+Usage (from the project folder):  uv run python build_dist.py
+
+ProfMute comes with FamilyCut: its installer, ..\\ProfMute\\dist\\ProfMute-Setup-<version>.exe, must be built first
+(in ProfMute's folder: uv run python build_dist.py), at least version familycut.PROFMUTE_MIN.
+
+Only the files listed below go in. Nothing personal can ride along: no movies, results, logs, settings or Python
+environment, and the build stops if your Windows user folder (or any word listed in an optional .private-terms.txt,
+one per line) shows up anywhere in the package.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import familycut as fc
+
+HERE = Path(__file__).resolve().parent
+DIST = HERE / "dist"
+APP = DIST / "FamilyCut"
+CSC = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
+PROFMUTE_DIST = HERE.parent / "ProfMute" / "dist"
+
+COPY = ["familycut.py", "familycut_home.py", "familycut_gui.py", "familycut_scan.py", "familycut_cut.py",
+        "familycut_language.py", "familycut_player.py", "familycut_plex.py", "familycut.ico",
+        "pyproject.toml", "uv.lock", "README.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md",
+        "launcher/FamilyCut.cs", "launcher/make_icon.py",
+        "licenses/uv-LICENSE-MIT.txt", "licenses/uv-LICENSE-APACHE.txt", "licenses/mpv-GPL-3.0.txt"]
+MPV = ["mpv.exe", "d3dcompiler_43.dll", "mpv/fonts.conf"]       # the player, unchanged, from tools\mpv
+
+
+def build_launcher():
+    if not (HERE / "familycut.ico").is_file():
+        subprocess.run([sys.executable, str(HERE / "launcher" / "make_icon.py")], check=True)
+    if not CSC.is_file():
+        if not (HERE / "FamilyCut.exe").is_file():
+            sys.exit(f"cannot build FamilyCut.exe: {CSC} not found")
+        return print("  C# compiler not found, keeping the existing FamilyCut.exe")
+    subprocess.run([str(CSC), "/nologo", "/target:winexe", "/optimize", "/win32icon:familycut.ico",
+                    "/r:System.Windows.Forms.dll", "/out:FamilyCut.exe", r"launcher\FamilyCut.cs"], cwd=HERE, check=True)
+
+
+def profmute_setup():
+    """The newest ProfMute installer built in ProfMute's dist folder that is new enough for FamilyCut."""
+    found = []
+    for p in PROFMUTE_DIST.glob("ProfMute-Setup-*.exe"):
+        m = re.match(r"ProfMute-Setup-([\d.]+)\.exe$", p.name)
+        if m:
+            found.append((tuple(int(x) for x in m.group(1).split(".")), p))
+    found = [f for f in sorted(found) if f[0] >= fc.PROFMUTE_MIN]
+    if not found:
+        sys.exit(f"No ProfMute installer {'.'.join(map(str, fc.PROFMUTE_MIN))} or newer in {PROFMUTE_DIST}: build "
+                 "ProfMute first (uv run python build_dist.py in its folder).")
+    return found[-1]
+
+
+def build_installer(pm_version, pm_setup):
+    places = [Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 6" / "ISCC.exe",
+              Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"), Path(r"C:\Program Files\Inno Setup 6\ISCC.exe")]
+    iscc = next((p for p in places if p.is_file()), None) or shutil.which("ISCC")
+    if not iscc:
+        print("  Inno Setup not found, so no installer was built (winget install --id JRSoftware.InnoSetup -e)")
+        return None
+    v = ".".join(map(str, pm_version))
+    subprocess.run([str(iscc), "/Qp", f"/DAppVersion={fc.__version__}", f"/DProfMuteVersion={v}",
+                    f"/DProfMuteSetup={pm_setup}", str(HERE / "installer" / "FamilyCut.iss")], check=True)
+    return DIST / f"FamilyCut-Setup-{fc.__version__}.exe"
+
+
+def private_terms():
+    home = str(Path.home())
+    terms = {home, home.replace("\\", "/"), home.replace("\\", "\\\\"),
+             "Users\\" + Path.home().name, "Users/" + Path.home().name}
+    extra = HERE / ".private-terms.txt"
+    if extra.is_file():
+        terms |= {line.strip() for line in extra.read_text(encoding="utf-8").splitlines() if line.strip()}
+    return sorted(terms)
+
+
+def leaks(folder, skip=()):
+    found = []
+    for f in sorted(p for p in folder.rglob("*") if p.is_file()):
+        if f.name in skip:
+            continue
+        data = f.read_bytes().lower()
+        for term in private_terms():
+            if term.lower().encode("utf-8") in data or term.lower().encode("utf-16-le") in data:
+                found.append(f"{f.relative_to(folder)}: contains {term!r}")
+    return found
+
+
+def main():
+    print("Building FamilyCut", fc.__version__)
+    pm_version, pm_setup = profmute_setup()
+    print(f"  with ProfMute {'.'.join(map(str, pm_version))}: {pm_setup.name}")
+    build_launcher()
+    if APP.exists():
+        shutil.rmtree(APP)
+    for name in COPY + ["FamilyCut.exe"]:
+        target = APP / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(HERE / name, target)
+    for name in MPV:
+        target = APP / "tools" / "mpv" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(HERE / "tools" / "mpv" / name, target)
+    uv = shutil.which("uv")
+    if not uv:
+        sys.exit("uv.exe not found on this PC; it is needed in the package for first-time setup")
+    shutil.copy2(uv, APP / "tools" / "uv.exe")
+
+    problems = leaks(APP, skip={"mpv.exe", "d3dcompiler_43.dll", "uv.exe"})   # (other people's programs, unchanged)
+    if problems:
+        sys.exit("NOT SHAREABLE - personal information found in the package:\n  " + "\n  ".join(problems))
+    total = sum(p.stat().st_size for p in APP.rglob("*") if p.is_file())
+    print(f"  {APP}  ({total / 1e6:.0f} MB, {sum(1 for p in APP.rglob('*') if p.is_file())} files)")
+    installer = build_installer(pm_version, pm_setup)
+    if installer:
+        print(f"  {installer}  ({installer.stat().st_size / 1e6:.0f} MB)")
+    print("  nothing personal found in FamilyCut's own files. Ready to share.")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.0.0 - 2026-12-09
+
+The first release.
+
+- **Start screen** with your Plex movie and TV libraries, what has been done to each movie, and a queue that scans
+  and makes family copies one after another (and can shut the PC down when it is done).
+- **Scan**: a local AI (Gemma 4 12B with vision) looks at a picture every 3 seconds and takes a closer look at
+  anything suspicious; it reads the subtitles for same-sex couples, with the cast from Plex. A stopped scan goes on
+  where it stopped.
+- **Review screen**: every flag with pictures, the lines spoken and a built-in player; cuts snap to shot changes,
+  with a sound fade of your choice and a preview of the cut.
+- **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut.
+- **Family copies** as Plex editions, with subtitles that follow the cuts; HDR stays HDR; CPU or graphics card.
+- **Plex**: tells your Plex server about each new copy (address and token in Settings).
