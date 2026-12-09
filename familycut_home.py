@@ -552,7 +552,6 @@ class Home(tk.Tk):
                 movie = fc.load(results).get("movie")
                 self.refresh(movie)
                 if code == MAKE_NOW:
-                    data = fc.load(results)
                     self.add_job("make", Path(movie), force=True)
         if self.job is None:
             self.start_next()

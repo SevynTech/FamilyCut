@@ -737,7 +737,20 @@ class Review(tk.Tk):
         fc.save(self.path, fresh)
 
     def make_now(self):
-        """Close and have the start screen make the family copy (exit code 3: familycut_home.MAKE_NOW)."""
+        """Close and have the start screen make the family copy (exit code 3: familycut_home.MAKE_NOW), after the
+        same warnings the start screen's Make gives."""
+        open_flags = sum(1 for f in self.flags if not self.data["decisions"].get(str(f["id"]), {}).get("action"))
+        warn = []
+        if open_flags:
+            warn.append(f"{open_flags} flag(s) have no choice yet and stay in the movie.")
+        if not self.data.get("language"):
+            warn.append("The language has not been cleaned (Clean the language).")
+        made = self.data.get("made") or []
+        if made and not made[-1].get("part"):
+            warn.append("This movie already has a family copy; it will be replaced.")
+        if warn and not messagebox.askyesno("FamilyCut", "\n".join(warn) + "\n\nMake the family copy anyway?",
+                                            parent=self):
+            return
         self.exit_code = 3
         self.close()
 
