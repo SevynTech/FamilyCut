@@ -26,7 +26,15 @@ import familycut_language as fl
 
 DARK = gui.DARK
 VIDEO = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".webm")
-MAKE_NOW = 3                    # the review screen's exit code for "make the family copy now"
+SHOW_ALL = "All movies"
+SHOW_ONLY = {                   # the "Show" box: which movies the list shows, by their status words
+    SHOW_ALL: None,
+    "Not scanned": lambda s: s.startswith("Not scanned"),
+    "To review": lambda s: "to review" in s,
+    "Ready to make": lambda s: s.startswith(("Reviewed", "Nothing flagged")),
+    "Family copy made": lambda s: s.startswith("Family copy made"),
+}
+MAKE_NOW = 3                   # the review screen's exit code for "make the family copy now"
 PY = Path(sys.executable)
 CONSOLE_PY = PY.with_name("python.exe") if PY.name.lower() == "pythonw.exe" else PY
 GUI_PY = PY.with_name("pythonw.exe") if PY.with_name("pythonw.exe").exists() else PY
@@ -131,6 +139,11 @@ class Home(tk.Tk):
         self.find = tk.StringVar()
         self.find.trace_add("write", lambda *_: self.fill())
         ttk.Entry(top, textvariable=self.find, width=28).pack(side="left")
+        ttk.Label(top, text="Show").pack(side="left", padx=(18, 4))
+        self.only = tk.StringVar(value=SHOW_ALL)
+        self.only_box = ttk.Combobox(top, textvariable=self.only, values=list(SHOW_ONLY), state="readonly", width=20)
+        self.only_box.pack(side="left")
+        self.only_box.bind("<<ComboboxSelected>>", lambda e: self.fill())
         ttk.Button(top, text="Settings...", command=lambda: gui.edit_settings(self, self.load_library)).pack(side="right")
         ttk.Button(top, text="Open a movie file...", command=self.open_file).pack(side="right", padx=6)
 
@@ -155,9 +168,11 @@ class Home(tk.Tk):
         self.tree.bind("<<TreeviewOpen>>", self.opened)
         self.tree.bind("<Double-1>", lambda e: self.review())
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.selection_changed())
+        self.tree.bind("<Control-a>", self.pick_all)
+        self.tree.bind("<Control-A>", self.pick_all)
 
         self.picked = ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left",
-                                text="Pick a movie (Ctrl or Shift for several).")
+                                text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all).")
         self.picked.pack(anchor="w")
         acts = ttk.Frame(right)
         acts.pack(anchor="w", fill="x", pady=(8, 0))
@@ -220,18 +235,29 @@ class Home(tk.Tk):
         words = self.find.get().strip().lower()
         kind = "movie" if self.library.get() == "Movies" else "show"
         self.tree.heading("#0", text="Movie" if kind == "movie" else "Show / episode")
+        self.only_box.state(["!disabled", "readonly"] if kind == "movie" else ["disabled"])
+        only = SHOW_ONLY.get(self.only.get()) if kind == "movie" else None
         for p in self.entries:
             if words and words not in p.name.lower():
                 continue
-            item = self.tree.insert("", "end", text=p.name, values=self.folder_status(p) if kind == "movie" else ())
+            values = self.folder_status(p) if kind == "movie" else ()
+            if only and not only(values[0]):
+                continue
+            item = self.tree.insert("", "end", text=p.name, values=values)
             self.rows[item] = {"path": p, "kind": kind}
             if kind == "show":
                 self.tree.insert(item, "end", text="...")          # filled in when opened
         for p in (self.extra_files() if kind == "movie" else []):
-            if words and words not in p.name.lower():
+            values = self.file_status(p)
+            if (words and words not in p.name.lower()) or (only and not only(values[0])):
                 continue
-            item = self.tree.insert("", 0, text=f"{p.name}   ({p.parent})", values=self.file_status(p))
+            item = self.tree.insert("", 0, text=f"{p.name}   ({p.parent})", values=values)
             self.rows[item] = {"path": p, "kind": "file"}
+
+    def pick_all(self, _event=None):
+        """Ctrl+A: pick every row in the list (with Show set to "Not scanned", that is a whole night's queue)."""
+        self.tree.selection_set(self.tree.get_children())
+        return "break"
 
     def extra_files(self):
         """Movies opened from a file (not in the library), kept in the settings."""
@@ -308,7 +334,7 @@ class Home(tk.Tk):
     def selection_changed(self):
         items = self.tree.selection()
         if not items:
-            self.picked.configure(text="Pick a movie (Ctrl or Shift for several).")
+            self.picked.configure(text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all).")
         elif len(items) == 1:
             self.picked.configure(text=self.tree.item(items[0], "text"))
         else:
