@@ -216,7 +216,7 @@ class Home(tk.Tk):
             self.rows[item] = {"path": p, "kind": kind}
             if kind == "show":
                 self.tree.insert(item, "end", text="...")          # filled in when opened
-        for p in self.extra_files():
+        for p in (self.extra_files() if kind == "movie" else []):
             if words and words not in p.name.lower():
                 continue
             item = self.tree.insert("", 0, text=f"{p.name}   ({p.parent})", values=self.file_status(p))
