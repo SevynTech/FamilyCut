@@ -5,7 +5,9 @@
 The first release.
 
 - **Start screen** with your Plex movie and TV libraries, what has been done to each movie, and a queue that scans
-  and makes family copies one after another (and can shut the PC down when it is done).
+  and makes family copies one after another (and can shut the PC down when it is done). Batches: show only the
+  movies not scanned, to review or ready to make, and pick them all with Ctrl+A; a TV show or season counts as all
+  its episodes.
 - **Scan**: a local AI (Gemma 4 12B with vision) looks at a picture every 3 seconds and takes a closer look at
   anything suspicious; it reads the subtitles for same-sex couples, with the cast from Plex. A stopped scan goes on
   where it stopped.

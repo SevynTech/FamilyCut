@@ -64,15 +64,18 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    (a "Clean Movies" library, for example). Optionally give your Plex server's address and token: then Plex is
    told about each new family copy at once.
 2. **Scan**: pick one movie or many (Ctrl or Shift) and press Scan. Scans run one after another in the queue, about
-   30-40 minutes for a two-hour movie. Tick "Shut down the PC when the queue is done" to scan overnight.
+   30-40 minutes for a two-hour movie. Tick "Shut down the PC when the queue is done" to scan overnight. To scan a
+   whole library, set **Show** to "Not scanned", press Ctrl+A and Scan. In TV shows, picking a show or a season
+   picks all its episodes.
 3. **Review**: double-click a scanned movie. For each flagged scene choose **Cut the scene**, **Replace a word**,
    **Mute a word** or **Leave it in**. Adjust where the cut starts and ends (it snaps to shot changes, where cuts look
    cleanest), choose how long the sound fades, and preview the cut.
 4. **Clean the language**: in the review screen, press **Clean the language (ProfMute)...**. ProfMute's own window
    opens with the movie filled in: it listens, asks about the words it is unsure of (you can listen to each), and
    shows you the transcript. Your word swaps from FamilyCut are already in it.
-5. **Make**: press **Done: make the family copy** (or Make on the start screen). The copy is written to your clean
-   library as `Movie (Year) {edition-FamilyCut}.mkv`, with subtitles that follow the cuts.
+5. **Make**: press **Done: make the family copy** (or Make on the start screen; **Show** "Ready to make" lists every
+   movie you have finished reviewing). The copy is written to your clean library as
+   `Movie (Year) {edition-FamilyCut}.mkv`, with subtitles that follow the cuts.
 
 The original movie is never changed.
 
