@@ -35,6 +35,12 @@ PREVIEW_SIDE = 5.0                 # seconds kept on each side of the cut in "Pr
 
 def dark_style(root):
     """The dark look, shared by every FamilyCut window."""
+    icon = Path(__file__).with_name("familycut.ico")
+    if icon.exists():
+        try:
+            root.iconbitmap(default=str(icon))
+        except tk.TclError:
+            pass
     s = ttk.Style(root)
     s.theme_use("clam")
     s.configure(".", background=DARK["bg"], foreground=DARK["fg"], fieldbackground=DARK["field"],
@@ -47,8 +53,10 @@ def dark_style(root):
     s.map("TButton", background=[("active", DARK["hover"]), ("disabled", DARK["bg"])],
           foreground=[("disabled", DARK["muted"])])
     s.configure("Big.TButton", font=("Segoe UI", 10, "bold"))
-    s.configure("TRadiobutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11))
-    s.map("TRadiobutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])])
+    s.configure("TRadiobutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
+                indicatorbackground=DARK["field"], indicatorforeground=DARK["fg"])
+    s.map("TRadiobutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],
+          indicatorbackground=[("active", DARK["hover"])])
     s.configure("TCheckbutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
                 indicatorbackground=DARK["field"], indicatorforeground=DARK["fg"])
     s.map("TCheckbutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],

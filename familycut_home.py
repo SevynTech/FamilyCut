@@ -49,6 +49,16 @@ def video_in(folder):
     return best[1] if best else None
 
 
+def episode_name(p, show):
+    """A short name for an episode row: "1883 S01E02 Behind Us, a Cliff Bluray-1080p.mkv" in the show "1883" ->
+    "S01E02 Behind Us, a Cliff"."""
+    name = p.stem
+    if name.lower().startswith(show.lower() + " "):
+        name = name[len(show) + 1:]
+    name = re.sub(r"\s+\S*-(480|576|720|1080|2160)p\b.*$", "", name, flags=re.I)
+    return name.strip(" -") or p.stem
+
+
 def results_index():
     """Every scanned movie: {normcase(movie path): results path}, from FamilyCut's work folder."""
     out = {}
@@ -209,6 +219,7 @@ class Home(tk.Tk):
         self.rows = {}
         words = self.find.get().strip().lower()
         kind = "movie" if self.library.get() == "Movies" else "show"
+        self.tree.heading("#0", text="Movie" if kind == "movie" else "Show / episode")
         for p in self.entries:
             if words and words not in p.name.lower():
                 continue
@@ -258,7 +269,8 @@ class Home(tk.Tk):
                 self.rows[sub] = {"path": p, "kind": "season"}
                 self.tree.insert(sub, "end", text="...")
             elif p.suffix.lower() in VIDEO and "{edition-" not in p.name.lower():
-                ep = self.tree.insert(item, "end", text=p.name, values=self.file_status(p))
+                show = Path(row["path"]).name if row["kind"] == "show" else Path(row["path"]).parent.name
+                ep = self.tree.insert(item, "end", text=episode_name(p, show), values=self.file_status(p))
                 self.rows[ep] = {"path": p, "kind": "episode"}
 
     def movie_of(self, item):
