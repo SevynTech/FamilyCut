@@ -28,6 +28,8 @@ AppSupportURL=https://github.com/SevynTech/FamilyCut/issues
 DefaultDirName={autopf}\FamilyCut
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; held by every open FamilyCut window (familycut.mark_running): setup and uninstall ask to close FamilyCut first
+AppMutex=SevynTech.FamilyCut
 ; (see ProfMute's installer: uv makes a folder link for Python, which Redirection Guard would refuse)
 RedirectionGuard=no
 ArchitecturesAllowed=x64compatible

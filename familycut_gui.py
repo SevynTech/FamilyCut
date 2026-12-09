@@ -936,6 +936,7 @@ def plex_rows(box, row):
 
 
 def main():
+    fc.mark_running()
     args = [a for a in sys.argv[1:] if a != "--from-home"]
     Review.from_home = "--from-home" in sys.argv
     arg = args[0] if args else None

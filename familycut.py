@@ -289,6 +289,19 @@ def profmute_problem():
 # its name and goes in "<show> {edition-FamilyCut}\Season N\" in the clean TV library (Plex keeps editions per show,
 # set on the show's folder). Without a clean library: next to the original (an episode: next to the show's folder).
 
+APP_MUTEX = "SevynTech.FamilyCut"
+_running_mark = None
+
+
+def mark_running():
+    """Hold a named mark while a FamilyCut window is open; the installer and uninstaller see it (AppMutex) and ask
+    for FamilyCut to be closed first, so no file is in use while they work."""
+    global _running_mark
+    if os.name == "nt" and _running_mark is None:
+        import ctypes
+        _running_mark = ctypes.windll.kernel32.CreateMutexW(None, False, APP_MUTEX)
+
+
 SETTINGS = HERE / "familycut_settings.json"
 EDITION = "FamilyCut"
 EPISODE = re.compile(r"(?i)\bs(\d{1,3})[ ._-]?e\d{1,4}\b|\b(\d{1,2})x\d{2,3}\b")   # S01E02, s01.e02, 1x02

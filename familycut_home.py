@@ -544,6 +544,7 @@ class Home(tk.Tk):
 
 
 def main():
+    fc.mark_running()
     try:
         fc.tool("ffmpeg")
         fc.tool("ffprobe")
