@@ -122,14 +122,22 @@ def first_flagged(a):
 
 def mark_kiss_lengths(rows, step):
     """Give each kiss picture "kiss_secs": how long the kiss it belongs to goes on (kiss pictures one step apart are
-    one kiss; each picture counts for one step)."""
+    one kiss; each picture counts for one step). Also: within one kiss, when more pictures see a man and a woman than
+    two men or two women, the odd pictures are a misreading of the same two people (a face half hidden in a car):
+    they count as man+woman too, and the AI's own answer is kept in "kissers_ai". A same-sex kiss that no man+woman
+    picture contradicts is left as it is, even a short one."""
     run = []
     for r in sorted(rows, key=lambda r: r["t"]) + [None]:
         if r is not None and r.get("kiss") is True and (not run or r["t"] - run[-1]["t"] <= step * 1.5):
             run.append(r)
             continue
+        mixed = sum(1 for k in run if k.get("kissers") == "man+woman")
+        same = sum(1 for k in run if k.get("kissers") in ("man+man", "woman+woman"))
         for k in run:
             k["kiss_secs"] = round(run[-1]["t"] - run[0]["t"] + step, 1)
+            if mixed > same and k.get("kissers") != "man+woman":
+                k.setdefault("kissers_ai", k.get("kissers"))
+                k["kissers"] = "man+woman"
         run = [r] if r is not None and r.get("kiss") is True else []
     return rows
 
@@ -215,12 +223,23 @@ def models(say, stop=None):
 
 
 class Gemma:
-    """Gemma with vision behind llama.cpp's OpenAI-style server, for the time of a `with` block."""
+    """Gemma with vision behind llama.cpp's OpenAI-style server, for the time of a `with` block. The server starts
+    with the first question, so a scan whose answers are all kept from before never loads the AI."""
 
     def __init__(self, say, stop=None):
         self.say, self.stop = say, stop
+        self.proc = None
+        self.lock = threading.Lock()
 
     def __enter__(self):
+        return self
+
+    def start(self):
+        with self.lock:
+            if self.proc is None:
+                self._start()
+
+    def _start(self):
         exe, model, mmproj = models(self.say, self.stop)
         self.say("Starting the AI on the graphics card...")
         with socket.socket() as s:
@@ -247,12 +266,15 @@ class Gemma:
         raise RuntimeError("The AI did not start in time.")
 
     def __exit__(self, *_):
+        if self.proc is None:
+            return
         if self.proc.poll() is None:
             self.proc.kill()
         self.proc.wait()
 
     def ask(self, content, max_tokens, system=None):
         """One question (text, or a list of pictures and text). -> the JSON answer, or {"error": ...}."""
+        self.start()
         messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
         body = {"messages": messages, "temperature": 0, "max_tokens": max_tokens,
                 "response_format": {"type": "json_object"}, "chat_template_kwargs": {"enable_thinking": False},
@@ -510,19 +532,23 @@ class Scan:
     # 2. the first look
     def first_look(self, gemma):
         frames = sorted(self.frames.glob("*.jpg"))
-        self.say(f"The AI looks at {len(frames)} pictures...")
+        left = len(set(f.name for f in frames) - set(self.answers("first-look.jsonl")))
+        self.say(f"The AI looks at {left} pictures..." if left else "The first look is kept from the last scan.")
         todo = [(f.name, int(f.stem) * STEP, [f]) for f in frames]
         return self.ask_all(gemma, todo, "first-look.jsonl", FIRST_LOOK, "pictures")
 
     # 3. the closer look
     def closer_look(self, gemma, first):
         cand = sorted((r for r in first.values() if first_flagged(r)), key=lambda r: r["t"])
-        self.say(f"A closer look at {len(cand)} picture(s), each with the ones around it...")
+        left = len(set(r["frame"] for r in cand) - set(self.answers("closer-look.jsonl")))
+        self.say(f"A closer look at {left} picture(s), each with the ones around it..." if left else
+                 f"The closer look at {len(cand)} picture(s) is kept from the last scan.")
         todo = []
         for r in cand:
             k = int(Path(r["frame"]).stem)
             jpgs = [self.frames / f"{i:05d}.jpg" for i in (k - 1, k, k + 1) if (self.frames / f"{i:05d}.jpg").exists()]
-            todo.append((r["frame"], r["t"], jpgs))
+            if jpgs:                      # (a picture removed after an earlier scan cannot be asked about again)
+                todo.append((r["frame"], r["t"], jpgs))
         done = self.ask_all(gemma, todo, "closer-look.jsonl", CLOSER_LOOK.format(step=STEP), "closer look")
         return mark_kiss_lengths(sorted(done.values(), key=lambda r: r["t"]), STEP)
 
