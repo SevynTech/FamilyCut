@@ -36,7 +36,8 @@ The first release.
   scan or edition is done or fails, and when the queue is done. Off until you fill in a topic; the server and topic
   set in ProfMute are used to start with.
 - **Forget the scan** on the start screen, for a movie you don't want an edition of: its flags, choices and
-  language check are deleted and it shows as not scanned again. The movie and its editions are not touched.
+  language check are deleted and it shows as not scanned again. The movie and its editions are not touched. A scan
+  stopped partway shows as "Scan stopped", and Forget deletes what it has done so far.
 - **Mark as planned** on the start screen: a note for yourself on movies you mean to scan; **Show** "Planned" lists
   them. It does nothing else, and the mark goes once the movie is scanned.
 - **Deleted editions are noticed**: the list looks for editions again when you switch back to it or press F5.

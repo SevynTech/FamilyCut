@@ -117,9 +117,12 @@ ORIENTATION = ("talk about being gay, lesbian, bisexual or homosexual: someone s
             "likes men'), coming out, gay rights or pride, or a slur for gay people. 'Gay' meaning happy or bright "
             "is NOT this")
 SEXUAL_TALK = ("sexual talk, whoever it is about (a man and a woman, two men or two women): a line that describes sex "
-               "or sexual acts, talks about sexual body parts in a sexual way, asks for, offers or boasts about sex, or "
-               "makes a clear sexual joke or innuendo. Love, dating, marriage and kissing are NOT this, and neither is "
-               "swearing that is not about sex ('fuck off', 'what the hell')")
+               "or sexual acts; says or hints that people have sex, had sex or want to, in plain words, slang or a polite "
+               "phrase (e.g. 'I slept with her', 'screwing her', 'banging', 'hooked up', 'got laid', 'a good shag', 'in "
+               "bed with', 'he fucked me', 'spent the night together'); talks about sexual body parts in a sexual way, "
+               "sexual desire or arousal ('horny'), virginity, strippers, private dances or prostitution; asks for, "
+               "offers or boasts about sex; or makes a sexual joke or innuendo. Love, dating, marriage and kissing are "
+               "NOT this, and neither is swearing that is not about sex ('fuck off', 'screw this up', 'what the hell')")
 # the dialogue categories: all are always looked for, and the user's choices (familycut.FLAG_OPTIONS) decide which
 # are flagged. The short names are the AI's and the results files' (the user sees familycut.REASON_WORDS instead).
 DIALOGUE_KINDS = {"same-sex": SAME_SEX, "gay talk": ORIENTATION, "sexual talk": SEXUAL_TALK}
@@ -141,7 +144,7 @@ def dialogue_prompt(cast):
             '"reason": "<a few words>"}]}. If nothing fits, answer {"flags": []}.')
 
 
-DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 4")     # kept in dialogue.json: changed categories are read again
+DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 5")     # kept in dialogue.json: changed categories are read again
 
 
 def first_flagged(a):
@@ -444,6 +447,7 @@ class Scan:
     def run(self):
         t0 = time.time()
         self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / fc.SCAN_OF).write_text(str(self.movie.absolute()), encoding="utf-8")
         info = probe(self.movie)
         if not info["duration"]:
             raise RuntimeError(f"{self.movie.name} could not be read as a movie.")
@@ -722,15 +726,21 @@ class Scan:
         return a.get("gay_talk") is True, f"about {a.get('about') or '?'}"
 
     def check_sexual_talk(self, gemma, cues, idx, cast):
-        """Second look at a line that may be sexual talk: is it really about sex, from 10 lines either side?
-        -> (keep, explanation)."""
+        """Second look at a line that may be sexual talk, from 10 lines either side. It only drops a line whose words
+        clearly mean something else ("screw this up", "a bang-up job"): a parent would rather see one flag too many
+        than miss one. -> (keep, explanation)."""
         lo, hi = max(0, idx - 10), min(len(cues), idx + 11)
         lines = "\n".join(f"{'>>' if i == idx else '  '} [{fc.stamp(cues[i][0])}] {cues[i][2]}" for i in range(lo, hi))
-        system = ("You check one movie subtitle line, marked >>, for a parent. Does the marked line itself talk about "
-                  "sex - describing sex or sexual acts, sexual body parts in a sexual way, asking for, offering or "
-                  "boasting about sex, or a clear sexual joke or innuendo - whoever it is about? Love, dating, "
-                  "marriage or a kiss does not count, nor swearing that is not about sex ('fuck off', 'what the "
-                  "hell'), nor a line that only follows such talk without saying it. Answer with JSON only: "
+        system = ("You check one movie subtitle line, marked >>, for a parent who wants to know about any talk of sex. "
+                  "Could the marked line be about sex, whoever it is about? It is when it describes sex or sexual acts; "
+                  "says or hints that people have sex, had sex or want to, in plain words, slang or a polite phrase "
+                  "('slept with her', 'screwing her', 'hooked up', 'got laid', 'shag', 'in bed with'); talks about "
+                  "sexual body parts in a sexual way, desire or arousal, virginity, strippers, private dances or "
+                  "prostitution; asks for, offers or boasts about sex; or is a sexual joke or innuendo, including a "
+                  "line that carries on such an exchange from the lines around it. When in doubt, it is. It is not "
+                  "only when the words clearly mean something else: swearing that is not about sex ('fuck off', "
+                  "'screw this up'), 'bang' or 'laid' in another sense ('a bang-up job', 'laid waste'), 'sleep' meaning "
+                  "rest, or love, dating, marriage or a kiss without sex. Answer with JSON only: "
                   "{\"sexual\": true/false, \"about\": \"<who or what, a few words>\"}")
         a = gemma.ask(lines, 200, system)
         return a.get("sexual") is True, f"about {a.get('about') or '?'}"

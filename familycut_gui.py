@@ -925,8 +925,9 @@ def edit_settings(root, on_saved=None):
                "Someone talking about their husband or wife, boyfriend or girlfriend of the same sex, about being gay, "
                "lesbian or bisexual, or coming out, and slurs."),
               ("sexual_talk", "Sexual talk, whoever it is about",
-               "Lines that describe sex, ask for or boast about it, or make a clear sexual joke. Love, dating, "
-               "marriage and swearing that is not about sex are not flagged (ProfMute takes care of the swearing)."),
+               "Lines that describe sex, say or hint that people slept together (in plain words or slang), ask for "
+               "or boast about it, or make a sexual joke or innuendo. Love, dating, marriage and swearing that is "
+               "not about sex are not flagged (ProfMute takes care of the swearing)."),
               ("provocative", "Provocative dancing or posing, even by one person",
                "Stripping, pole or lap dancing, grinding, twerking, or posing in lingerie, even with clothes on. "
                "Ordinary dancing at a party or a wedding is not flagged."))

@@ -252,6 +252,28 @@ def movie_dir(movie):
     return WORK / f"{movie.stem[:40]}-{key}"
 
 
+SCAN_OF = "movie.txt"         # in a movie's work folder from the scan's start: which movie it is (a scan stopped before
+                             # its results has nothing else that says so)
+
+
+def stopped_scans():
+    """Scans stopped partway (their work is kept, so the next scan goes on from there; no results yet).
+    -> (set of normcase movie paths, from movie.txt; set of their work folders' names, for older ones without it)"""
+    movies, names = set(), set()
+    try:
+        folders = [d for d in WORK.iterdir() if d.is_dir()]
+    except OSError:
+        return movies, names
+    for d in folders:
+        if any(d.glob("*.familycut.json")) or not re.search(r"-[0-9a-f]{8}$", d.name):
+            continue
+        try:
+            movies.add(os.path.normcase((d / SCAN_OF).read_text(encoding="utf-8").strip()))
+        except OSError:
+            names.add(d.name)
+    return movies, names
+
+
 def results_path(movie):
     """The movie's results file: in its work folder (an older one next to the movie is still used)."""
     movie = Path(movie)

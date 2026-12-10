@@ -160,7 +160,9 @@ language: a word swap chosen afterwards is not in ProfMute's check, and that mov
 
 **A movie you don't want an edition of:** pick it (or several) and press **Forget the scan...**. Its flags, your
 choices and its language check are deleted, and it shows as "Not scanned" again, so it is out of "To review". The
-movie itself and any edition already made are not touched.
+movie itself and any edition already made are not touched. A scan you stopped partway shows as "Scan stopped" (it
+goes on where it stopped when you scan again, and **Show** "Not scanned" includes it); **Forget the scan...**
+deletes what it has done so far, so a new scan starts from the beginning.
 
 **Movies you mean to scan:** pick them and press **Mark as planned**. Their status reads "Planned" and **Show**
 "Planned" lists them, so you can come back to them; that is all it does. The button reads **Not planned** when

@@ -30,10 +30,11 @@ import notify  # notifications on your phone through ntfy (shared with ProfMute)
 
 DARK = gui.DARK
 SHOW_ALL = "All movies"
+STOPPED = "Scan stopped"        # a scan stopped partway: its work is kept and the next scan goes on from there
 PLANNED = "Planned"             # a movie not scanned yet that you mark as one you mean to scan (Mark as planned)
 SHOW_ONLY = {                   # the "Show" box: which movies the list shows, by a row's values
     SHOW_ALL: None,
-    "Not scanned": lambda v: v.get("status", "").startswith("Not scanned") or v.get("status") == PLANNED,
+    "Not scanned": lambda v: v.get("status", "").startswith("Not scanned") or v.get("status") in (PLANNED, STOPPED),
     "Planned": lambda v: v.get("status") == PLANNED,
     "To review": lambda v: "to review" in v.get("status", ""),
     "Ready to make": lambda v: v.get("status", "").startswith(("Reviewed", "Nothing flagged")),
@@ -258,7 +259,7 @@ class Home(tk.Tk):
 
     # ------------------------------------------------------------------ the library (libraryview.LibraryView)
     def load_library(self):
-        self.index = results_index()
+        self.reindex()
         for results in self.index.values():       # ProfMute's answers that came while FamilyCut was closed
             if not self.in_language(results) and str(results) not in self.reviews:
                 fl.take_pending(results)
@@ -283,10 +284,32 @@ class Home(tk.Tk):
                 results = fc.results_path(path)
         if results:
             return status_of(results)
+        if self.scan_stopped(kind, path):
+            return {"status": STOPPED}
         key = os.path.normcase(str(path))
         if key in self.planned or (kind == "movie" and any(os.path.dirname(p) == key for p in self.planned)):
             return {"status": PLANNED}
         return {"status": "Not scanned"}
+
+    def reindex(self):
+        """Which movies have results, and which have a scan stopped partway, read again from the work folder."""
+        self.index = results_index()
+        self.stopped_movies, self.stopped_names = fc.stopped_scans()
+
+    def scan_stopped(self, kind, path):
+        """A scan of this movie (kind movie: of the movie in this folder) was stopped partway."""
+        if kind != "movie":
+            return (os.path.normcase(str(path)) in self.stopped_movies
+                    or fc.movie_dir(path).name in self.stopped_names)
+        f = os.path.normcase(str(path))
+        if any(os.path.dirname(m) == f for m in self.stopped_movies):
+            return True
+        for name in self.stopped_names:             # older ones: the folder name says the movie's name, cut to 40
+            stem = name[:-9]
+            for ext in lv.VIDEO:
+                if fc.movie_dir(Path(path) / (stem + ext)).name == name:
+                    return True
+        return False
 
     # ------------------------------------------------------------------ planned (a note for the user, nothing more)
     def all_planned(self):
@@ -353,7 +376,7 @@ class Home(tk.Tk):
 
     def refresh(self, movie, made=False):
         """Show a movie's new status after a job or a review (made: a FamilyCut Edition was just written)."""
-        self.index = results_index()
+        self.reindex()
         self.view.refresh(movie, editions_too=made)
 
     # ------------------------------------------------------------------ review
@@ -554,7 +577,7 @@ class Home(tk.Tk):
         for _, m in self.selected_movies():
             found = {fc.results_path(m), self.index.get(os.path.normcase(str(m)))} - {None}
             found = [r for r in found if Path(r).exists()]
-            if not found:
+            if not found and not self.scan_stopped("file", m):
                 continue
             if any(str(r) in self.reviews and self.reviews[str(r)].poll() is None for r in found):
                 notes.append(f"{m.stem}: close its review window first")
@@ -570,12 +593,15 @@ class Home(tk.Tk):
             if not notes:
                 messagebox.showinfo("FamilyCut", "None of the picked movies has been scanned.", parent=self)
             return
-        names = "\n".join(f"   {m.stem}" for m, _ in ok[:12]) + (f"\n   and {len(ok) - 12} more" if len(ok) > 12 else "")
+        names = "\n".join(f"   {m.stem}" + ("" if found else "  (stopped partway)") for m, found in ok[:12]) + \
+            (f"\n   and {len(ok) - 12} more" if len(ok) > 12 else "")
         one = len(ok) == 1
         if not messagebox.askyesno("FamilyCut", f"Forget the scan of {'this movie' if one else f'these {len(ok)} movies'}?"
                                    f"\n\n{names}\n\n" + ("Its" if one else "Their") + " flags, your choices and the "
                                    "language check are deleted, and " + ("it shows" if one else "they show") + " as Not "
-                                   "scanned. The movies themselves and any edition already made are not touched.",
+                                   "scanned. " + ("What a stopped scan has done so far is deleted too, so a new "
+                                   "scan starts from the beginning. " if any(not f for _, f in ok) else "") +
+                                   "The movies themselves and any edition already made are not touched.",
                                    icon="warning", default="no", parent=self):
             return
         work = os.path.normcase(str(fc.WORK.resolve()))
@@ -589,11 +615,13 @@ class Home(tk.Tk):
                     else:
                         r.unlink()                         # an older results file next to the movie
                         shutil.rmtree(fc.movie_dir(m), ignore_errors=True)
+                if not found:                              # a scan stopped partway: its work folder
+                    shutil.rmtree(fc.movie_dir(m))
                 forgot.append(m)
                 self.unplan(m)
             except OSError as e:
                 failed.append(f"{m.stem}: {e}")
-        self.index = results_index()
+        self.reindex()
         for m in forgot:
             self.view.refresh(m, editions_too=False)
             self.log(f"Scan forgotten: {m.stem}")
