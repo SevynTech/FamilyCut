@@ -786,8 +786,9 @@ def edit_settings(root, on_saved=None):
     # what the scan flags (familycut.FLAG_OPTIONS; the rest is always flagged)
     ttk.Label(flag_tab, text="What to flag", style="Head.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 6))
     ttk.Label(flag_tab, wraplength=640, justify="left", text=(
-        "Always flagged: sex scenes, nudity, two men or two women kissing, and talk of a same-sex husband, "
-        "wife, boyfriend or girlfriend.")).grid(row=1, column=0, sticky="w")
+        "Always flagged: sex scenes, nudity, two men or two women kissing, talk of a same-sex husband, wife, "
+        "boyfriend or girlfriend, and talk about being gay, lesbian or bisexual (you choose to cut, mute or "
+        "replace each line).")).grid(row=1, column=0, sticky="w")
     flag_opts = fc.load_flag_options()
     passionate = tk.BooleanVar(value=flag_opts["passionate_kiss"])
     ttk.Checkbutton(flag_tab, variable=passionate, text="Also flag passionate kisses between a man and a woman").grid(

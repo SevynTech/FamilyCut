@@ -363,7 +363,8 @@ def load_plex():
         return {}
 
 
-# What the scan flags besides what it always flags (sex scenes, nudity, same-sex kisses, same-sex partner talk):
+# What the scan flags besides what it always flags (sex scenes, nudity, same-sex kisses, same-sex partner talk,
+# talk about being gay):
 # choices in Settings, used when a movie is scanned.
 FLAG_OPTIONS = {"passionate_kiss": True,     # a passionate or sexual kiss between a man and a woman
                 "provocative": True}        # sexually provocative dancing or posing, even by one person

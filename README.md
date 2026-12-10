@@ -17,6 +17,8 @@ Always:
 - two men or two women kissing
 - dialogue about a same-sex couple (a man talking about his husband or boyfriend, a woman about her wife or
   girlfriend)
+- talk about being gay, lesbian or bisexual (someone saying they or another person is, coming out, slurs for gay
+  people). For each line you choose: cut it, mute the word, or replace it with another word
 
 By choice, in **Settings > What to flag** (both on to start with):
 - passionate kissing between a man and a woman: making out, kissing as part of sex, or a kiss that goes on for 12
@@ -31,7 +33,7 @@ Be clear about what an AI can and cannot do:
   closer look at anything suspicious together with the pictures around it.
 - **Whether two people are both men or both women** is harder to tell from a single picture, and it gets this wrong
   sometimes (a hug can look like an embrace). This is why you review every flag.
-- **Dialogue** is read from the subtitles. Who is speaking is a guess, so every same-sex flag is checked a second
+- **Dialogue** is read from the subtitles. Who is speaking is a guess, so every dialogue flag is checked a second
   time with the lines around it, and with the cast list from Plex when a Plex server is set.
 - Something that happens in less than 3 seconds can be missed, and so can anything that is only heard, not shown or
   in the subtitles.

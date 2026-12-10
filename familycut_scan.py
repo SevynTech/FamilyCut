@@ -111,6 +111,11 @@ SAME_SEX = ("a same-sex couple: a man talking about his own husband or boyfriend
             "girlfriend'). A woman's boyfriend or husband, or a man's girlfriend or wife, is NOT same-sex. Work out "
             "who is speaking and who is being talked to from the speaker names, the cast list and the surrounding "
             "lines; if the couple could be a man and a woman, do not flag it")
+GAY_TALK = ("talk about being gay, lesbian, bisexual or homosexual: someone saying that they or another person is "
+            "gay, lesbian or bisexual or attracted to their own sex (e.g. 'you're gay', 'I think I'm bisexual', 'he "
+            "likes men'), coming out, gay rights or pride, or a slur for gay people. 'Gay' meaning happy or bright "
+            "is NOT this")
+DIALOGUE_KINDS = {"same-sex": SAME_SEX, "gay talk": GAY_TALK}     # the dialogue categories, always flagged
 
 
 def dialogue_prompt(cast):
@@ -120,11 +125,15 @@ def dialogue_prompt(cast):
                "of the same sex; subtitles sometimes start with the speaker's name in capitals (e.g. SERSI:):\n"
                + "\n".join(f"- {c}" for c in cast) + "\n")
     return ("You help a parent review a movie before their children watch it. You get numbered subtitle lines. "
-            "Point out every line that belongs to this category:\n- same-sex: " + SAME_SEX + "\n" + who +
+            "Point out every line that belongs to one of these categories:\n"
+            + "".join(f"- {k}: {v}\n" for k, v in DIALOGUE_KINDS.items()) + who +
             "Nothing else is flagged: romance, love talk or kissing between a man and a woman is fine. Only flag what "
             "the lines themselves show; do not invent. Sound descriptions in brackets or parentheses count too.\n"
-            'Answer with JSON only: {"flags": [{"line": <number>, "category": "same-sex", "reason": "<a few '
-            'words>"}]}. If nothing fits, answer {"flags": []}.')
+            'Answer with JSON only: {"flags": [{"line": <number>, "category": "same-sex" or "gay talk", "reason": '
+            '"<a few words>"}]}. If nothing fits, answer {"flags": []}.')
+
+
+DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 2")     # kept in dialogue.json: changed categories are read again
 
 
 def first_flagged(a):
@@ -570,7 +579,9 @@ class Scan:
     def read_dialogue(self, gemma, cues, cast):
         keep = self.dir / "dialogue.json"
         if keep.exists():
-            return json.loads(keep.read_text(encoding="utf-8"))
+            kept = json.loads(keep.read_text(encoding="utf-8"))
+            if kept.get("q") == DIALOGUE_ID:
+                return kept
         if cast:
             cast = self.cast_sexes(gemma, cast)
         system = dialogue_prompt(cast)
@@ -586,20 +597,26 @@ class Scan:
                     idx = int(f.get("line")) - 1
                 except (TypeError, ValueError, AttributeError):
                     continue
-                if s <= idx < s + len(part) and str(f.get("category", "")).strip().lower() == "same-sex":
-                    flags.setdefault(idx, str(f.get("reason", "")).strip())
+                kind = str(f.get("category", "")).strip().lower()
+                if s <= idx < s + len(part) and kind in DIALOGUE_KINDS:
+                    flags.setdefault(idx, (kind, str(f.get("reason", "")).strip()))
             self.say(f"  dialogue: {n} of {len(starts)} parts, {len(flags)} line(s) so far", progress=n / len(starts))
         dropped, kept = [], {}
         for idx in sorted(flags):
             self.check_stop()
-            ok, why = self.check_same_sex(gemma, cues, idx, cast)
+            kind = flags[idx][0]
+            ok, why = (self.check_same_sex if kind == "same-sex" else self.check_gay_talk)(gemma, cues, idx, cast)
+            if not ok and kind == "same-sex":      # not a same-sex couple, but maybe still talk about being gay
+                ok2, why2 = self.check_gay_talk(gemma, cues, idx, cast)
+                if ok2:
+                    ok, why, kind = ok2, why2, "gay talk"
             if ok:
-                kept[idx] = why
+                kept[idx] = (kind, why)
             else:
                 dropped.append(f"{fc.stamp(cues[idx][0])}  {cues[idx][2]}  ({why})")
-        result = {"cast": cast, "dropped": dropped,
+        result = {"q": DIALOGUE_ID, "cast": cast, "dropped": dropped,
                   "flags": [{"cue": i, "start": cues[i][0], "end": cues[i][1], "text": cues[i][2],
-                             "why": {"same-sex": kept[i]}} for i in sorted(kept)]}
+                             "why": {kept[i][0]: kept[i][1]}} for i in sorted(kept)]}
         keep.write_text(json.dumps(result, indent=1), encoding="utf-8")
         self.say(f"  {len(kept)} line(s) flagged" + (f"; {len(dropped)} more dropped by the double-check" if dropped
                                                       else ""))
@@ -634,6 +651,20 @@ class Scan:
         if ps in ("man", "woman") and qs in ("man", "woman"):
             return ps == qs, why
         return False, why + ", unclear"
+
+    def check_gay_talk(self, gemma, cues, idx, cast):
+        """Second look at a line that may be talk about being gay: is it really about sexuality, from 10 lines either
+        side? -> (keep, explanation)."""
+        lo, hi = max(0, idx - 10), min(len(cues), idx + 11)
+        lines = "\n".join(f"{'>>' if i == idx else '  '} [{fc.stamp(cues[i][0])}] {cues[i][2]}" for i in range(lo, hi))
+        system = ("You check one movie subtitle line, marked >>, for a parent. Does the marked line itself talk about "
+                  "being gay, lesbian, bisexual or homosexual - someone saying they or another person is, or is "
+                  "attracted to their own sex, coming out, gay rights or pride, or a slur for gay people? 'Gay' "
+                  "meaning happy or bright does not count, and neither does a line that only follows such talk "
+                  "without saying it. Answer with JSON only: {\"gay_talk\": true/false, \"about\": \"<who or "
+                  "what, a few words>\"}")
+        a = gemma.ask(lines, 200, system)
+        return a.get("gay_talk") is True, f"about {a.get('about') or '?'}"
 
     # 5. the results
     def write_results(self, info, srt, timing, closer, dialogue, cast):
