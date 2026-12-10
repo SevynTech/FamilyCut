@@ -129,9 +129,18 @@ TV Shows\1883\Season 1\1883 S01E01 1883.mkv
   ->  Clean TV Shows\1883 {edition-FamilyCut}\Season 1\1883 S01E01 1883.mkv
 ```
 
-Leave them empty and each edition goes next to its original movie instead (an episode: in a
-`Show {edition-FamilyCut}` folder next to the show's own folder). ProfMute uses the same folders for its ProfMute
-Editions.
+**Rather keep each edition with its original?** Leave both folders empty, and each edition goes in the same folder
+as its original movie:
+
+```
+Movies\Iron Man (2008)\Iron Man (2008).mkv
+Movies\Iron Man (2008)\Iron Man (2008) {edition-FamilyCut}.mkv
+```
+
+Plex then lists the two together as one movie with two editions. An episode can't sit beside its original that way,
+because Plex keeps editions for whole shows: its edition goes in a `Show {edition-FamilyCut}` folder next to the
+show's own folder. ProfMute uses the same folders for its ProfMute Editions, so both programs put their editions in
+the same place.
 
 The `{edition-FamilyCut}` part of the name is Plex's edition tag. In its own library, the edition shows up as the
 movie with "FamilyCut" as its edition; kept in the same library as the original, Plex lists the two together as
