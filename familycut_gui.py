@@ -26,7 +26,7 @@ import notify  # notifications on your phone through ntfy (shared with ProfMute)
 
 DARK = dict(bg="#1e1e1e", panel="#252526", field="#2b2b2b", fg="#e6e6e6", muted="#9a9a9a", border="#3c3c3c",
             button="#333333", hover="#404040", accent="#3b82f6", flag="#f59e0b", pick="#a855f7", cut="#ef4444",
-            other_cut="#7a2424")       # other_cut: cut by another flag
+            other_cut="#7a2424", kept="#6b6b6b")   # other_cut: cut by another flag; kept: a scene left in
 NOTIFY_EVENTS = [("each", "When each scan or FamilyCut Edition is done or fails", True),
                  ("done", "When the queue is done", True)]
 ACTION_TEXT = {"cut": "Cut the scene", "replace": "Replace a word", "mute": "Mute a word", "leave": "Leave it in"}
@@ -35,6 +35,7 @@ SCREEN_W, SCREEN_H = 880, 367      # the player (2.4:1, most movies; others get 
 THUMBS = 8                         # thumbnails, in two rows
 AROUND = 3.0                       # seconds played before and after the cut
 PREVIEW_SIDE = 5.0                 # seconds kept on each side of the cut in "Preview the cut"
+NEAR_GAP = 5.0                     # two cuts closer than this leave too little movie between them (a warning)
 
 
 def dark_style(root):
@@ -283,6 +284,7 @@ class Review(tk.Tk):
         self.hint.pack(anchor="w", pady=(6, 0))
         self.overlap = ttk.Label(choice, style="Why.TLabel", wraplength=560, justify="left")
         self.overlap.pack(anchor="w", pady=(8, 0))
+        self.join_btn = ttk.Button(choice, command=self.join_near)       # shown when a cut is close to another
 
     def cut_end(self, parent, text, end):
         """One end of the cut: label, shot jump back, steps back (big to small), the time, steps on, shot jump on."""
@@ -349,11 +351,11 @@ class Review(tk.Tk):
         if self.current and self.mode != "preview":
             a, b = self.decision()["cut"]
             others = [(max(lo, oa), min(hi, ob)) for _, oa, ob in self.other_cuts() if ob > lo and oa < hi]
-            for oa, ob in others:
-                c.create_rectangle(x(oa), 14, x(ob), 30, fill=DARK["other_cut"], outline="")
-            c.create_rectangle(x(max(lo, a)), 14, x(min(hi, b)), 30, fill=DARK["cut"], outline="")
-            for oa, ob in others:                                # stripes: cut by another flag
+            c.create_rectangle(x(max(lo, a)), 14, x(min(hi, b)), 30, outline="",
+                               fill=DARK["cut"] if self.cutting() else DARK["kept"])
+            for oa, ob in others:                                # cut by another flag: dark red, striped
                 x0, x1 = x(oa), x(ob)
+                c.create_rectangle(x0, 14, x1, 30, fill=DARK["other_cut"], outline="")
                 for sx in range(int(x0) - 16, int(x1), 7):
                     c.create_line(max(x0, sx), 30 - (max(x0, sx) - sx), min(x1, sx + 16), 30 - (min(x1, sx + 16) - sx),
                                   fill=DARK["bg"], width=2)
@@ -548,7 +550,7 @@ class Review(tk.Tk):
         self.thumb_refs = []
         f, (a, b) = self.current, self.decision()["cut"]
         flagged = {fr["t"] for fr in f.get("frames", [])}
-        others = self.other_cuts()
+        others, cutting = self.other_cuts(), self.cutting()
         lo, hi = a - self.step, b + self.step
         ks = list(range(int(lo // self.step) + 1, int(hi // self.step) + 1))
         if len(ks) > THUMBS:                                     # spread over the range, ends included
@@ -565,20 +567,21 @@ class Review(tk.Tk):
             img = Image.open(p)
             img.thumbnail((width, width))
             inside = a <= t <= b
-            elsewhere = not inside and any(oa <= t <= ob for _, oa, ob in others)
+            cut_here = inside and cutting
+            elsewhere = not cut_here and any(oa <= t <= ob for _, oa, ob in others)
             if not inside:
                 img = ImageEnhance.Brightness(img).enhance(0.35)
             ref = ImageTk.PhotoImage(img)
             self.thumb_refs.append(ref)
-            color = DARK["flag"] if t in flagged else (DARK["cut"] if inside else DARK["other_cut"] if elsewhere
-                                                        else DARK["bg"])
+            color = DARK["flag"] if t in flagged else (DARK["cut"] if cut_here else DARK["other_cut"] if elsewhere
+                                                        else DARK["kept"] if inside else DARK["bg"])
             box = tk.Frame(self.strip, bg=color, padx=2, pady=2)
             box.grid(row=n // per_row, column=n % per_row, padx=3, pady=3)
             pic = tk.Label(box, image=ref, bg=color, cursor="hand2")
             pic.pack()
             pic.bind("<Button-1>", lambda e, t=t: self.play_from(t))
-            tag = fc.stamp(t) + ("  flagged" if t in flagged else "  in the cut" if inside else
-                                 "  cut (other flag)" if elsewhere else "  kept")
+            tag = fc.stamp(t) + ("  flagged" if t in flagged else "  in the cut" if cut_here else
+                                 "  cut (other flag)" if elsewhere else "  in the scene" if inside else "  kept")
             tk.Label(box, text=tag, bg=DARK["bg"], fg=DARK["muted"], font=("Segoe UI", 9)).pack(fill="x")
 
     def show_lines(self):
@@ -626,13 +629,43 @@ class Review(tk.Tk):
                 out.append((f, a, b))
         return out
 
+    def cutting(self):
+        """This scene's stretch is cut (chosen, or not decided yet: then it is what would be cut)."""
+        return self.action.get() in ("cut", "")
+
+    def near_cuts(self):
+        """Other flags' cuts that end or start within NEAR_GAP seconds of this cut, without touching it:
+        [(flag, start, end, gap)]. Only when this scene is cut."""
+        if self.action.get() != "cut":
+            return []
+        a, b = self.decision()["cut"]
+        near = []
+        for f, oa, ob in self.other_cuts():
+            gap = a - ob if ob < a else oa - b if oa > b else None
+            if gap is not None and gap < NEAR_GAP:
+                near.append((f, oa, ob, gap))
+        return sorted(near, key=lambda n: n[1])
+
+    def join_near(self):
+        """Stretch this cut to meet the cuts close to it, so each pair is made as one cut."""
+        d = self.decision()
+        a, b = d["cut"]
+        near = self.near_cuts()
+        a = min([a] + [ob for _, oa, ob, _ in near if ob < a])
+        b = max([b] + [oa for _, oa, ob, _ in near if oa > b])
+        d["cut"] = [a, b]
+        self.cut_changed()
+        self.play_note.configure(text=f"The cut now runs {fc.stamp(a, True)} - {fc.stamp(b, True)} and meets the "
+                                      "cut next to it: they are made as one cut.")
+
     def show_overlap(self):
-        """A warning when another flag's cut takes in part of this scene (it is cut whatever is chosen here)."""
+        """A warning when another flag's cut takes in part of this scene (it is cut whatever is chosen here), or
+        when this cut comes so close to another that only a few seconds of movie would be left between them."""
         a, b = self.decision()["cut"]
         act = self.action.get()
         lines = []
         for f, oa, ob in sorted(self.other_cuts(), key=lambda o: o[1]):
-            if ob <= a or oa >= b:
+            if (ob < a or oa > b) if act == "cut" else (ob <= a or oa >= b):    # a cut that touches this one joins it
                 continue
             who = f"the flag at {fc.stamp(f['start'])}"
             if oa <= a and ob >= b:
@@ -640,14 +673,24 @@ class Review(tk.Tk):
             else:
                 part = f"{fc.stamp(max(a, oa), True)} - {fc.stamp(min(b, ob), True)} of this scene"
             if act == "cut":
-                lines.append(f"This cut overlaps the cut of {who}: they are made as one cut, "
+                lines.append(f"This cut runs into the cut of {who}: they are made as one cut, "
                              f"{fc.stamp(min(a, oa), True)} - {fc.stamp(max(b, ob), True)}.")
             elif act == "leave":
                 lines.append(f"{part} is cut anyway by {who} (striped on the bar)" + (
                     ", whatever is chosen here." if part.startswith("All") else "; Leave it in keeps only the rest."))
             else:
                 lines.append(f"{part} is already cut by {who} (striped on the bar).")
+        near = self.near_cuts()
+        for f, oa, ob, gap in near:
+            side = "before" if ob < a else "after"
+            lines.append(f"Only {gap:.1f} s of movie is kept between this cut and the cut of the flag at "
+                         f"{fc.stamp(f['start'])}, just {side} it: the movie jumps out, shows that, and jumps again.")
         self.overlap.configure(text="\n".join(lines))
+        if near:
+            self.join_btn.configure(text="Join with that cut" if len(near) == 1 else "Join with those cuts")
+            self.join_btn.pack(anchor="w", pady=(6, 0))
+        else:
+            self.join_btn.pack_forget()
 
     def update_choices(self):
         f = self.current
@@ -683,6 +726,7 @@ class Review(tk.Tk):
     def chose(self):
         self.save_choice()
         self.update_choices()
+        self.show_thumbs()                 # red (cut) or grey (left in)
 
     def save_choice(self):
         if not self.current:
