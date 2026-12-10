@@ -1,9 +1,9 @@
 # FamilyCut
 
 FamilyCut finds the scenes in your movies that you may not want your children to see, lets you decide what happens
-to each one, and makes a family copy of the movie with those scenes cut out. With [ProfMute](https://github.com/SevynTech/ProfMute)
-(which comes with it), the swearing is cleaned too. Each family copy sits next to the original in Plex as an
-edition of its own.
+to each one, and makes a **FamilyCut Edition** of the movie with those scenes cut out. With
+[ProfMute](https://github.com/SevynTech/ProfMute) (which comes with it), the swearing is cleaned too. Each FamilyCut
+Edition sits next to the original in Plex as an edition of its own.
 
 Everything runs on your own PC. A local AI looks at the pictures and reads the subtitles; nothing is sent anywhere.
 
@@ -45,8 +45,8 @@ So: FamilyCut is a strong first pass that saves you watching every movie in adva
 
 - Windows 10 or 11, 64-bit
 - An NVIDIA graphics card with at least 10 GB of memory (the AI runs on it)
-- About 20 GB of free space for ProfMute and the AI models (downloaded the first time they are needed), plus room for the family
-  copies
+- About 20 GB of free space for ProfMute and the AI models (downloaded the first time they are needed), plus room for the
+  FamilyCut Editions
 - English subtitles (an `.srt` file next to the movie, or inside it) for the dialogue check. Without them only the
   pictures are checked.
 
@@ -63,9 +63,12 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
 
 ## Using it
 
-1. **Settings**: tell FamilyCut where your Plex movie and TV libraries are, and where the family copies should go
-   (a "Clean Movies" library, for example). Optionally give your Plex server's address and token: then Plex is
-   told about each new family copy at once.
+1. **Settings**: tell FamilyCut where your Plex movie and TV libraries are, and where the editions should go (a
+   "Movie editions" and a "TV editions" library; ProfMute uses the same ones). Optionally give your Plex server's
+   address and token: then Plex is told about each new edition at once.
+   The start screen lists your libraries, what has been done to each movie, and whether it already has a FamilyCut
+   Edition or a ProfMute Edition (ProfMute's list shows the same two columns). A movie outside your libraries can be
+   added with **Add files...** or **Add folder...**.
 2. **Scan**: pick one movie or many (Ctrl or Shift) and press Scan. Scans run one after another in the queue: 30-60
    minutes for a two-hour movie (longer when much of it needs a closer look). Tick "Shut down the PC when the
    queue is done" to scan overnight. To scan a whole library, set **Show** to "Not scanned", press Ctrl+A and Scan.
@@ -76,25 +79,25 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
 4. **Clean the language**: in the review screen, press **Clean the language (ProfMute)...**. ProfMute's own window
    opens with the movie filled in: it listens, asks about the words it is unsure of (you can listen to each), and
    shows you the transcript. Your word swaps from FamilyCut are already in it.
-5. **Make**: press **Done: make the family copy** (or Make on the start screen; **Show** "Ready to make" lists every
-   movie you have finished reviewing). The copy is written to your clean library as
+5. **Make**: press **Done: make the FamilyCut Edition** (or Make on the start screen; **Show** "Ready to make" lists
+   every movie you have finished reviewing). The edition is written to your movie editions library as
    `Movie (Year) {edition-FamilyCut}.mkv`, with subtitles that follow the cuts.
 
 The original movie is never changed.
 
-## Family copies
+## FamilyCut Editions
 
 - The picture is encoded again (on the CPU by default: about the original's size; or on the graphics card, about
   twice as fast and twice as big, in Settings). HDR movies stay HDR.
 - The sound fades out and back in at every cut, and stays exactly in step with the picture.
 - Subtitles are moved to match the cuts; lines inside a cut are dropped.
-- TV episodes go into `Show {edition-FamilyCut}\Season N\` in the clean TV library.
+- TV episodes go into `Show {edition-FamilyCut}\Season N\` in the TV editions library.
 
 ## Uninstalling
 
 Your scans, choices and settings are kept unless you tick "Also remove my scans, choices and settings". If
 FamilyCut installed ProfMute, you can tick "Also remove ProfMute" (it is unticked, because ProfMute also works on its
-own). Your family copies are never removed.
+own). Your FamilyCut Editions and ProfMute Editions are never removed.
 
 ## License
 

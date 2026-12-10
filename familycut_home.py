@@ -1,9 +1,9 @@
 """familycut_home - FamilyCut's start screen: your Plex movies and TV shows, what has been done to each, and a queue
-that scans and makes family copies one after another (overnight, if you like).
+that scans and makes FamilyCut Editions one after another (overnight, if you like).
 
     uv run pythonw familycut_home.py
 
-A movie goes: not scanned -> scanned (flags to review) -> reviewed (a choice for every flag) -> family copy made.
+A movie goes: not scanned -> scanned (flags to review) -> reviewed (a choice for every flag) -> FamilyCut Edition made.
 Scanning and making run as separate processes, one at a time, so the window stays free; the review screen opens in
 its own window (familycut_gui.py).
 """
@@ -23,48 +23,23 @@ from tkinter import font as tkfont
 import familycut as fc
 import familycut_gui as gui
 import familycut_language as fl
+import libraryview as lv
 
 DARK = gui.DARK
-VIDEO = (".mkv", ".mp4", ".m4v", ".avi", ".mov", ".wmv", ".ts", ".m2ts", ".webm")
 SHOW_ALL = "All movies"
-SHOW_ONLY = {                   # the "Show" box: which movies the list shows, by their status words
+SHOW_ONLY = {                   # the "Show" box: which movies the list shows, by a row's values
     SHOW_ALL: None,
-    "Not scanned": lambda s: s.startswith("Not scanned"),
-    "To review": lambda s: "to review" in s,
-    "Ready to make": lambda s: s.startswith(("Reviewed", "Nothing flagged")),
-    "Family copy made": lambda s: s.startswith("Family copy made"),
+    "Not scanned": lambda v: v.get("status", "").startswith("Not scanned"),
+    "To review": lambda v: "to review" in v.get("status", ""),
+    "Ready to make": lambda v: v.get("status", "").startswith(("Reviewed", "Nothing flagged")),
+    "Has a FamilyCut Edition": lambda v: bool(v.get("ed_own")) and v.get("ed_own") != "...",
+    "Has a ProfMute Edition": lambda v: bool(v.get("ed_other")) and v.get("ed_other") != "...",
 }
-MAKE_NOW = 3                   # the review screen's exit code for "make the family copy now"
+MAKE_NOW = 3                   # the review screen's exit code for "make the FamilyCut Edition now"
 PY = Path(sys.executable)
 CONSOLE_PY = PY.with_name("python.exe") if PY.name.lower() == "pythonw.exe" else PY
 GUI_PY = PY.with_name("pythonw.exe") if PY.with_name("pythonw.exe").exists() else PY
-
-
-def video_in(folder):
-    """The movie file in a movie's folder: the biggest video that is not a FamilyCut/ProfMute copy, a sample or a
-    trailer. -> Path or None."""
-    best = None
-    try:
-        for p in Path(folder).iterdir():
-            name = p.name.lower()
-            if p.suffix.lower() not in VIDEO or "{edition-" in name or re.search(r"\b(sample|trailer)\b", name):
-                continue
-            size = p.stat().st_size
-            if best is None or size > best[0]:
-                best = (size, p)
-    except OSError:
-        return None
-    return best[1] if best else None
-
-
-def episode_name(p, show):
-    """A short name for an episode row: "1883 S01E02 Behind Us, a Cliff Bluray-1080p.mkv" in the show "1883" ->
-    "S01E02 Behind Us, a Cliff"."""
-    name = p.stem
-    if name.lower().startswith(show.lower() + " "):
-        name = name[len(show) + 1:]
-    name = re.sub(r"\s+\S*-(480|576|720|1080|2160)p\b.*$", "", name, flags=re.I)
-    return name.strip(" -") or p.stem
+video_in = lv.video_in
 
 
 _ALIASES = {}               # normcase(\\server\share\...) -> normcase(Z:\...) for the Plex library folders
@@ -104,40 +79,38 @@ def results_index():
 
 
 def status_of(results):
-    """-> (status words, flags, choices made, family copy) for a results file."""
+    """-> {"status": words, "flags": count, "chosen": "n of m"} for a results file."""
     try:
         data = fc.load(results)
     except (OSError, json.JSONDecodeError):
-        return "Results unreadable", "", "", ""
+        return {"status": "Results unreadable"}
     flags = data.get("flags") or []
     chosen = sum(1 for f in flags if (data["decisions"].get(str(f["id"])) or {}).get("action"))
     made = data.get("made") or []
-    copy = made[-1]["when"] if made and not made[-1].get("part") else ""
-    if copy:
-        words = "Family copy made"
+    if made and not made[-1].get("part"):
+        words = "FamilyCut Edition made"
     elif not flags:
         words = "Nothing flagged"
     elif chosen < len(flags):
         words = f"{len(flags) - chosen} to review"
     else:
         words = "Reviewed"
-    if data.get("language"):
+    if data.get("language") and not words.startswith("FamilyCut Edition"):
         words += ", language checked"
-    return words, str(len(flags)), f"{chosen} of {len(flags)}" if flags else "", copy
+    return {"status": words, "flags": str(len(flags)), "chosen": f"{chosen} of {len(flags)}" if flags else ""}
 
 
 class Home(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("FamilyCut")
-        self.geometry("1280x800")
-        self.minsize(1000, 600)
+        self.geometry("1360x800")
+        self.minsize(1100, 600)
         self.configure(bg=DARK["bg"])
         for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
             tkfont.nametofont(name).configure(family="Segoe UI", size=10)
         gui.dark_style(self)
         self.index = {}                     # normcase(movie) -> results path
-        self.rows = {}                      # tree item -> {"path", "kind": movie|show|season|episode|file}
         self.reviews = {}                   # results path -> review window process
         self.jobs = []                      # the queue: {"id", "kind": scan|make, "movie", "results", "force", "state"}
         self.job = None                     # the running job and its process
@@ -153,23 +126,6 @@ class Home(tk.Tk):
     def build(self):
         top = ttk.Frame(self, padding=(12, 10, 12, 4))
         top.pack(fill="x")
-        ttk.Label(top, text="FamilyCut", style="Head.TLabel").pack(side="left")
-        self.library = tk.StringVar(value="Movies")
-        for name in ("Movies", "TV shows"):
-            ttk.Radiobutton(top, text=name, value=name, variable=self.library,
-                            command=self.load_library).pack(side="left", padx=(18 if name == "Movies" else 6, 0))
-        ttk.Label(top, text="Find").pack(side="left", padx=(24, 4))
-        self.find = tk.StringVar()
-        self.find.trace_add("write", lambda *_: self.fill())
-        ttk.Entry(top, textvariable=self.find, width=28).pack(side="left")
-        ttk.Label(top, text="Show").pack(side="left", padx=(18, 4))
-        self.only = tk.StringVar(value=SHOW_ALL)
-        self.only_box = ttk.Combobox(top, textvariable=self.only, values=list(SHOW_ONLY), state="readonly", width=20)
-        self.only_box.pack(side="left")
-        self.only_box.bind("<<ComboboxSelected>>", lambda e: self.fill())
-        ttk.Button(top, text="Settings...", command=lambda: gui.edit_settings(self, self.load_library)).pack(side="right")
-        ttk.Button(top, text="Open a movie file...", command=self.open_file).pack(side="right", padx=6)
-
         panes = ttk.Frame(self, padding=(12, 4, 12, 12))
         panes.pack(fill="both", expand=True)
         right = ttk.Frame(panes, padding=(14, 0, 0, 0), width=440)
@@ -177,22 +133,14 @@ class Home(tk.Tk):
         right.pack_propagate(False)
         left = ttk.Frame(panes)
         left.pack(side="left", fill="both", expand=True)
-        cols = (("status", "Status", 240), ("flags", "Flags", 50), ("chosen", "Choices", 70), ("copy", "Family copy", 125))
-        self.tree = ttk.Treeview(left, columns=[c[0] for c in cols], selectmode="extended")
-        self.tree.heading("#0", text="Movie")
-        self.tree.column("#0", width=320, stretch=True)
-        for key, text, w in cols:
-            self.tree.heading(key, text=text)
-            self.tree.column(key, width=w, anchor="w", stretch=False)
-        bar = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        self.tree.pack(side="left", fill="both", expand=True)
-        self.tree.bind("<<TreeviewOpen>>", self.opened)
-        self.tree.bind("<Double-1>", lambda e: self.review())
-        self.tree.bind("<<TreeviewSelect>>", lambda e: self.selection_changed())
-        self.tree.bind("<Control-a>", self.pick_all)
-        self.tree.bind("<Control-A>", self.pick_all)
+        self.view = lv.LibraryView(
+            top, left, app="FamilyCut", libraries=fc.load_libraries, settings=(fc.load_settings, fc.save_settings),
+            columns=[("status", "Status", 200), ("flags", "Flags", 45), ("chosen", "Choices", 65)],
+            status=self.status, filters=SHOW_ONLY, on_select=self.selection_changed, on_open=self.review,
+            on_change=self.view_note)
+        self.tree = self.view.tree
+        ttk.Button(self.view.buttons, text="Settings...",
+                   command=lambda: gui.edit_settings(self, self.load_library)).pack(side="right")
 
         self.picked = ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left",
                                 text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all).")
@@ -201,13 +149,13 @@ class Home(tk.Tk):
         acts.pack(anchor="w", fill="x", pady=(8, 0))
         self.scan_btn = ttk.Button(acts, text="Scan", style="Big.TButton", command=self.queue_scans)
         self.review_btn = ttk.Button(acts, text="Review...", command=self.review)
-        self.make_btn = ttk.Button(acts, text="Make the family copy", command=self.queue_makes)
+        self.make_btn = ttk.Button(acts, text="Make the FamilyCut Edition", command=self.queue_makes)
         for b in (self.scan_btn, self.review_btn, self.make_btn):
             b.pack(side="left", padx=(0, 6))
         ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left", text=(
             "Scan: the AI looks at the movie and reads its subtitles (30-60 minutes for a two-hour movie, on "
             "the graphics card). Review: decide what happens to each flagged scene, and clean the language with "
-            "ProfMute. Make: the family copy, with your cuts.")).pack(anchor="w", pady=(8, 0))
+            "ProfMute. Make: the FamilyCut Edition, with your cuts.")).pack(anchor="w", pady=(8, 0))
 
         ttk.Label(right, text="Queue", style="Head.TLabel").pack(anchor="w", pady=(22, 4))
         self.qtree = ttk.Treeview(right, columns=("what", "state"), show="headings", height=10, selectmode="extended")
@@ -229,130 +177,31 @@ class Home(tk.Tk):
         self.job_note.pack(anchor="w")
         self.selection_changed()
 
-    # ------------------------------------------------------------------ the library
+    # ------------------------------------------------------------------ the library (libraryview.LibraryView)
     def load_library(self):
-        libs = fc.load_libraries()
-        key = "movies" if self.library.get() == "Movies" else "tv"
-        root = libs.get(key)
         self.index = results_index()
-        self.entries = []
-        if not root:
-            self.job_note.configure(text=f"Set your Plex {'movie' if key == 'movies' else 'TV'} library in Settings "
-                                         "to see it here, or open a movie file.")
-            self.fill()
-            return
-        self.job_note.configure(text="Reading the library...")
+        self.view.load()
 
-        def read():
-            try:
-                names = sorted((p for p in Path(root).iterdir() if p.is_dir()), key=lambda p: p.name.lower())
-            except OSError as e:
-                names = []
-                self.lines.put(("note", f"The library {root} could not be read: {e}"))
-            self.lines.put(("library", key, names))
-        threading.Thread(target=read, daemon=True).start()
+    def view_note(self, kind, text):
+        if kind == "note" and not self.job:
+            self.job_note.configure(text=text)
 
-    def fill(self):
-        self.tree.delete(*self.tree.get_children())
-        self.rows = {}
-        words = self.find.get().strip().lower()
-        kind = "movie" if self.library.get() == "Movies" else "show"
-        self.tree.heading("#0", text="Movie" if kind == "movie" else "Show / episode")
-        self.only_box.state(["!disabled", "readonly"] if kind == "movie" else ["disabled"])
-        only = SHOW_ONLY.get(self.only.get()) if kind == "movie" else None
-        for p in self.entries:
-            if words and words not in p.name.lower():
-                continue
-            values = self.folder_status(p) if kind == "movie" else ()
-            if only and not only(values[0]):
-                continue
-            item = self.tree.insert("", "end", text=p.name, values=values)
-            self.rows[item] = {"path": p, "kind": kind}
-            if kind == "show":
-                self.tree.insert(item, "end", text="...")          # filled in when opened
-        for p in (self.extra_files() if kind == "movie" else []):
-            values = self.file_status(p)
-            if (words and words not in p.name.lower()) or (only and not only(values[0])):
-                continue
-            item = self.tree.insert("", 0, text=f"{p.name}   ({p.parent})", values=values)
-            self.rows[item] = {"path": p, "kind": "file"}
-
-    def pick_all(self, _event=None):
-        """Ctrl+A: pick every row in the list (with Show set to "Not scanned", that is a whole night's queue)."""
-        self.tree.selection_set(self.tree.get_children())
-        return "break"
-
-    def extra_files(self):
-        """Movies opened from a file (not in the library), kept in the settings."""
-        return [Path(p) for p in fc.load_settings().get("extra_files", []) if Path(p).exists()]
-
-    def folder_status(self, folder):
-        f = os.path.normcase(str(folder))
-        for movie, results in self.index.items():
-            if os.path.dirname(movie) == f:
-                return status_of(results)
-        return ("Not scanned", "", "", "")
-
-    def file_status(self, movie):
-        results = self.index.get(os.path.normcase(str(movie)))
-        if not results and fc.results_path(movie).exists():       # an older results file next to the movie
-            results = fc.results_path(movie)
-        return status_of(results) if results else ("Not scanned", "", "", "")
-
-    def opened(self, _event):
-        item = self.tree.focus()
-        row = self.rows.get(item)
-        if not row or row["kind"] not in ("show", "season"):
-            return
-        kids = self.tree.get_children(item)
-        if len(kids) != 1 or self.tree.item(kids[0], "text") != "...":
-            return
-        self.tree.delete(kids[0])
-        try:
-            entries = sorted(Path(row["path"]).iterdir(), key=lambda p: p.name.lower())
-        except OSError:
-            return
-        for p in entries:
-            if p.is_dir() and row["kind"] == "show":
-                sub = self.tree.insert(item, "end", text=p.name)
-                self.rows[sub] = {"path": p, "kind": "season"}
-                self.tree.insert(sub, "end", text="...")
-            elif p.suffix.lower() in VIDEO and "{edition-" not in p.name.lower():
-                show = Path(row["path"]).name if row["kind"] == "show" else Path(row["path"]).parent.name
-                ep = self.tree.insert(item, "end", text=episode_name(p, show), values=self.file_status(p))
-                self.rows[ep] = {"path": p, "kind": "episode"}
+    def status(self, kind, path):
+        """The Status, Flags and Choices of a row (kind: movie = a movie's folder, episode or file = the file)."""
+        if kind == "movie":
+            f = os.path.normcase(str(path))
+            results = next((r for m, r in self.index.items() if os.path.dirname(m) == f), None)
+        else:
+            results = self.index.get(os.path.normcase(str(path)))
+            if not results and fc.results_path(path).exists():      # an older results file next to the movie
+                results = fc.results_path(path)
+        return status_of(results) if results else {"status": "Not scanned"}
 
     def movie_of(self, item):
-        """The movie file of a row (a movie's folder is looked into). -> Path or None."""
-        row = self.rows.get(item)
-        if not row:
-            return None
-        if row["kind"] == "movie":
-            return video_in(row["path"])
-        if row["kind"] in ("episode", "file"):
-            return row["path"]
-        return None
+        return self.view.movie_of(item)
 
     def selected_movies(self):
-        """The picked movies and episodes (a picked show or season counts as all its episodes that are listed)."""
-        out = []
-        for item in self.tree.selection():
-            row = self.rows.get(item)
-            if row and row["kind"] in ("show", "season"):
-                self.tree.item(item, open=True)
-                self.tree.focus(item)
-                self.opened(None)
-                for kid in self.tree.get_children(item):
-                    k = self.rows.get(kid)
-                    if k and k["kind"] == "season":
-                        self.tree.focus(kid)
-                        self.opened(None)
-                        out += [(g, self.movie_of(g)) for g in self.tree.get_children(kid)]
-                    else:
-                        out.append((kid, self.movie_of(kid)))
-            else:
-                out.append((item, self.movie_of(item)))
-        return [(i, m) for i, m in out if m]
+        return self.view.selected()
 
     def selection_changed(self):
         items = self.tree.selection()
@@ -362,28 +211,15 @@ class Home(tk.Tk):
             self.picked.configure(text=self.tree.item(items[0], "text"))
         else:
             self.picked.configure(text=f"{len(items)} picked")
-        one = len(items) == 1 and self.rows.get(items[0], {}).get("kind") in ("movie", "episode", "file")
+        one = len(items) == 1 and self.view.rows.get(items[0], {}).get("kind") in ("movie", "episode", "file")
         self.review_btn.state(["!disabled"] if one else ["disabled"])
         for b in (self.scan_btn, self.make_btn):
             b.state(["!disabled"] if items else ["disabled"])
 
-    def refresh(self, movie):
-        """Show a movie's new status after a job or a review."""
+    def refresh(self, movie, made=False):
+        """Show a movie's new status after a job or a review (made: a FamilyCut Edition was just written)."""
         self.index = results_index()
-        for item, row in self.rows.items():
-            if row["kind"] == "movie" and os.path.normcase(str(row["path"])) == os.path.normcase(str(Path(movie).parent)):
-                self.tree.item(item, values=self.folder_status(row["path"]))
-            elif row["kind"] in ("episode", "file") and os.path.normcase(str(row["path"])) == os.path.normcase(str(movie)):
-                self.tree.item(item, values=self.file_status(row["path"]))
-
-    def open_file(self):
-        p = filedialog.askopenfilename(parent=self, title="Open a movie file",
-                                       filetypes=[("Movies", " ".join(f"*{e}" for e in VIDEO)), ("All files", "*.*")])
-        if not p:
-            return
-        extra = [x for x in fc.load_settings().get("extra_files", []) if os.path.normcase(x) != os.path.normcase(p)]
-        fc.save_settings(extra_files=[str(Path(p))] + extra[:19])
-        self.fill()
+        self.view.refresh(movie, editions_too=made)
 
     # ------------------------------------------------------------------ review
     def review(self):
@@ -456,13 +292,13 @@ class Home(tk.Tk):
         if notes:
             messagebox.showinfo("FamilyCut", "Not added:\n" + "\n".join(notes), parent=self)
         warned = [f"{m.stem}: " + "; ".join(w) for m, w, _ in ok if w]
-        if warned and not messagebox.askyesno("FamilyCut", "\n".join(warned) + "\n\nMake the family cop"
-                                              + ("y" if len(ok) == 1 else "ies") + " anyway?", parent=self):
+        if warned and not messagebox.askyesno("FamilyCut", "\n".join(warned) + "\n\nMake the FamilyCut Edition"
+                                              + ("" if len(ok) == 1 else "s") + " anyway?", parent=self):
             return
         remade = [m for m, _, made in ok if made]
         force = True
         if remade and not messagebox.askyesno("FamilyCut", (f"{remade[0].stem} already has" if len(remade) == 1 else
-                                              f"{len(remade)} of these already have") + " a family copy.\n\nMake it "
+                                              f"{len(remade)} of these already have") + " a FamilyCut Edition.\n\nMake it "
                                               "again and replace it?", parent=self):
             ok = [x for x in ok if x[0] not in remade]
         for m, _, _ in ok:
@@ -543,7 +379,7 @@ class Home(tk.Tk):
         self.bar.configure(value=1.0 if state == "done" else 0)
         if state == "failed":
             self.job_note.configure(text=f"{job['movie'].stem}: failed.\n{job.get('last', '')}\n(see the log folder)")
-        self.refresh(job["movie"])
+        self.refresh(job["movie"], made=job["kind"] == "make" and state == "done")
         if not any(j["state"] == "waiting" for j in self.jobs) and self.shutdown.get() and state != "stopped":
             subprocess.run(["shutdown", "-s", "-t", "120", "-c", "FamilyCut finished its queue."],
                            creationflags=fc.NO_WINDOW)
@@ -558,14 +394,6 @@ class Home(tk.Tk):
                     self.job_line(msg[1])
                 elif msg[0] == "done" and self.job:
                     self.job_done(msg[1])
-                elif msg[0] == "library":
-                    want = "movies" if self.library.get() == "Movies" else "tv"
-                    if msg[1] == want:
-                        self.entries = msg[2]
-                        self.job_note.configure(text="" if not self.job else self.job_note.cget("text"))
-                        self.fill()
-                elif msg[0] == "note":
-                    self.job_note.configure(text=msg[1])
         except queue.Empty:
             pass
         for results, proc in list(self.reviews.items()):    # a review window closed: its new status, and maybe Make

@@ -81,7 +81,7 @@ def dark_style(root):
 
 
 class Review(tk.Tk):
-    exit_code = 0                    # 3: make the family copy now (the start screen does it)
+    exit_code = 0                    # 3: make the FamilyCut Edition now (the start screen does it)
     from_home = False                # opened from the start screen (familycut_home.py)
 
     def __init__(self, path):
@@ -160,7 +160,7 @@ class Review(tk.Tk):
         self.lang_note = ttk.Label(lang, style="Muted.TLabel", text=fl.summary(self.data))
         self.lang_note.pack(side="left", padx=12)
         if self.from_home:
-            ttk.Button(lang, text="Done: make the family copy", style="Big.TButton", command=self.make_now).pack(
+            ttk.Button(lang, text="Done: make the FamilyCut Edition", style="Big.TButton", command=self.make_now).pack(
                 side="right")
 
         body = ttk.Frame(right)
@@ -737,7 +737,7 @@ class Review(tk.Tk):
         fc.save(self.path, fresh)
 
     def make_now(self):
-        """Close and have the start screen make the family copy (exit code 3: familycut_home.MAKE_NOW), after the
+        """Close and have the start screen make the FamilyCut Edition (exit code 3: familycut_home.MAKE_NOW), after the
         same warnings the start screen's Make gives."""
         open_flags = sum(1 for f in self.flags if not self.data["decisions"].get(str(f["id"]), {}).get("action"))
         warn = []
@@ -747,8 +747,8 @@ class Review(tk.Tk):
             warn.append("The language has not been cleaned (Clean the language).")
         made = self.data.get("made") or []
         if made and not made[-1].get("part"):
-            warn.append("This movie already has a family copy; it will be replaced.")
-        if warn and not messagebox.askyesno("FamilyCut", "\n".join(warn) + "\n\nMake the family copy anyway?",
+            warn.append("This movie already has a FamilyCut Edition; it will be replaced.")
+        if warn and not messagebox.askyesno("FamilyCut", "\n".join(warn) + "\n\nMake the FamilyCut Edition anyway?",
                                             parent=self):
             return
         self.exit_code = 3
@@ -763,9 +763,9 @@ class Review(tk.Tk):
 
 def edit_settings(root, on_saved=None):
     """Settings that last: what the scan flags besides what it always flags (familycut.load_flag_options), where
-    the Plex libraries are, so each family copy goes to the right clean library (familycut.load_libraries; until
+    the Plex libraries are, so each FamilyCut Edition goes to the right editions library (familycut.load_libraries; until
     set here, ProfMute's are used), the Plex server told to scan each new copy (familycut.load_plex; likewise),
-    and what encodes the copy's picture."""
+    and what encodes the edition's picture."""
     win = tk.Toplevel(root)
     win.title("FamilyCut - Settings")
     win.transient(root)
@@ -778,7 +778,7 @@ def edit_settings(root, on_saved=None):
     flag_tab, box, copy_tab = (ttk.Frame(tabs, padding=18) for _ in range(3))
     tabs.add(flag_tab, text="  What to flag  ")
     tabs.add(box, text="  Plex  ")
-    tabs.add(copy_tab, text="  Making the copy  ")
+    tabs.add(copy_tab, text="  Making the edition  ")
     box.columnconfigure(1, weight=1)
     libs = fc.load_libraries()
     borrowed = libs and "libraries" not in fc.load_settings()
@@ -811,16 +811,16 @@ def edit_settings(root, on_saved=None):
     ttk.Label(box, text="Plex libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
                                                                    pady=(0, 6))
     ttk.Label(box, wraplength=640, justify="left", text=(
-        "Tell FamilyCut where your Plex libraries are, and each family copy goes to the right clean library by "
-        "itself.\n\nA movie goes into its own folder in the clean movie library, as \"Movie (Year) "
-        "{edition-FamilyCut}.mkv\". An episode goes into its show's folder and season folder in the clean TV "
-        "library, as \"Show {edition-FamilyCut}\\Season 1\\<episode>.mkv\". Anything in the TV library counts as "
+        "Tell FamilyCut where your Plex libraries are, and each FamilyCut Edition goes to the right editions library "
+        "by itself (ProfMute Editions go there too).\n\nA movie goes into its own folder in the movie editions "
+        "library, as \"Movie (Year) {edition-FamilyCut}.mkv\". An episode goes into its show's folder and season "
+        "folder in the TV editions library, as \"Show {edition-FamilyCut}\\Season 1\\<episode>.mkv\". Anything in the TV library counts as "
         "an episode and anything in the movie library as a movie; a file from anywhere else is an episode when "
         "its name has an episode number (S01E02 or 1x02).")).grid(row=R + 1, column=0, columnspan=3, sticky="w")
     if borrowed:
         ttk.Label(box, style="Muted.TLabel", text="Filled in from ProfMute's settings.").grid(
             row=R + 2, column=0, columnspan=3, sticky="w", pady=(6, 0))
-    rows = (("movies", "Movies"), ("clean_movies", "Clean movies"), ("tv", "TV shows"), ("clean_tv", "Clean TV shows"))
+    rows = (("movies", "Movies"), ("clean_movies", "Movie editions"), ("tv", "TV shows"), ("clean_tv", "TV editions"))
     vars_ = {}
     for r, (key, label) in enumerate(rows, R + 3):
         var = vars_[key] = tk.StringVar(value=libs.get(key, ""))
@@ -834,12 +834,12 @@ def edit_settings(root, on_saved=None):
                 var.set(str(Path(p)))
         ttk.Button(box, text="Browse...", command=browse).grid(row=r, column=2, sticky="ew",
                                                                pady=(12 if r == R + 3 else 0, 0))
-    ttk.Label(box, style="Muted.TLabel", text="Leave a clean library empty and those family copies go next to "
-                                              "their originals.").grid(row=R + 7, column=1, columnspan=2, sticky="w",
+    ttk.Label(box, style="Muted.TLabel", text="Leave an editions library empty and those FamilyCut Editions go "
+                                              "next to their originals.").grid(row=R + 7, column=1, columnspan=2, sticky="w",
                                                                        padx=8, pady=(4, 0))
 
-    # what encodes the family copy's picture (familycut_cut.VIDEO)
-    ttk.Label(copy_tab, text="Making the family copy", style="Head.TLabel").grid(row=0, column=0, sticky="w",
+    # what encodes the FamilyCut Edition's picture (familycut_cut.VIDEO)
+    ttk.Label(copy_tab, text="Making the FamilyCut Edition", style="Head.TLabel").grid(row=0, column=0, sticky="w",
                                                                                  pady=(0, 6))
     gpu_ok = fc.gpu_can_encode()
     encoder = tk.StringVar(value=fc.load_encoder() if gpu_ok else "cpu")
@@ -872,7 +872,7 @@ def edit_settings(root, on_saved=None):
             return
         for a, b in (("movies", "clean_movies"), ("tv", "clean_tv")):
             if a in new and b in new and (fc.inside(new[b], new[a]) or fc.inside(new[a], new[b])):
-                return messagebox.showerror("FamilyCut", "A clean library cannot be inside its original library "
+                return messagebox.showerror("FamilyCut", "An editions library cannot be inside its original library "
                                             "(or the other way round).", parent=win)
         fc.save_settings(libraries=new, encoder=encoder.get(), flag={**flag_opts, "passionate_kiss": passionate.get(),
                                                                 "provocative": provocative.get()},
@@ -895,7 +895,7 @@ def plex_rows(box, row):
                                                                            sticky="w", pady=(20, 6))
     ttk.Label(box, wraplength=640, justify="left", text=(
         "Plex often does not notice new files on a network drive by itself. Give FamilyCut your Plex server's "
-        "address and token, and after each family copy it asks Plex to scan just that copy's folder, so it shows "
+        "address and token, and after each FamilyCut Edition it asks Plex to scan just that edition's folder, so it shows "
         "up within seconds. Only your own server is contacted." + (
             "\nFilled in from ProfMute's settings." if plex and "plex" not in fc.load_settings() else ""))).grid(
         row=row + 1, column=0, columnspan=3, sticky="w")

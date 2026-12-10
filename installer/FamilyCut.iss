@@ -172,7 +172,7 @@ begin
     Note1.AutoSize := False;
     Note1.WordWrap := True;
     Note1.SetBounds(ScaleX(34), ScaleY(88), Form.ClientWidth - ScaleX(50), ScaleY(40));
-    Note1.Caption := 'Your family copies in your Plex libraries are never removed.';
+    Note1.Caption := 'Your FamilyCut Editions and ProfMute Editions are never removed.';
     Box2 := TNewCheckBox.Create(Form);
     if OfferProfMute then
     begin

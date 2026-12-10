@@ -5,7 +5,7 @@ ProfMute's settings and presses Start there; ProfMute listens, asks about the wo
 transcript to check, with FamilyCut's word swaps (dialogue flags set to "Replace a word" / "Mute a word") already in
 it on the words Whisper heard. Nothing is written then: ProfMute hands back its saved analysis and the command
 that writes the clean sound from it, kept in the results as "language", and FamilyCut runs that command when it
-makes the family copy.
+makes the FamilyCut Edition.
 
 The analysis, its Play clips and that later write live in FamilyCut's work folder (work\\<movie>-<hash>\\), not
 next to the movie, so nothing lands in a Plex library.

@@ -283,11 +283,11 @@ def profmute_problem():
     return None
 
 
-# ---------------------------------------------------------------- settings and where a family copy goes (Plex)
-# The same rules as ProfMute 1.7.0's clean copies, with FamilyCut's own edition tag. A movie's copy is a Plex
-# edition, "Iron Man (2008) {edition-FamilyCut}.mkv", in its own folder in the clean movie library; an episode keeps
-# its name and goes in "<show> {edition-FamilyCut}\Season N\" in the clean TV library (Plex keeps editions per show,
-# set on the show's folder). Without a clean library: next to the original (an episode: next to the show's folder).
+# ---------------------------------------------------------------- settings and where a FamilyCut Edition goes (Plex)
+# The same rules as ProfMute Editions, with FamilyCut's own edition tag. A movie's edition is a Plex edition,
+# "Iron Man (2008) {edition-FamilyCut}.mkv", in its own folder in the movie editions library; an episode keeps
+# its name and goes in "<show> {edition-FamilyCut}\Season N\" in the TV editions library (Plex keeps editions per show,
+# set on the show's folder). Without an editions library: next to the original (an episode: next to the show's folder).
 
 APP_MUTEX = "SevynTech.FamilyCut"
 _running_mark = None
@@ -376,7 +376,7 @@ def load_flag_options():
     return {k: bool(saved.get(k, v)) for k, v in FLAG_OPTIONS.items()}
 
 
-ENCODERS = ("cpu", "gpu")   # what encodes the family copy's picture: x264 on the CPU, or NVENC on an NVIDIA card
+ENCODERS = ("cpu", "gpu")   # what encodes the FamilyCut Edition's picture: x264 on the CPU, or NVENC on an NVIDIA card
 _gpu_ok = None
 
 
@@ -469,7 +469,7 @@ def _show(src, libs):
 
 
 def family_copy_path(src, libraries=None):
-    """Where the family copy of src goes (see above)."""
+    """Where the FamilyCut Edition of src goes (see above)."""
     src, libs = Path(src), libraries or {}
     if is_episode(src, libs):
         show, name, below = _show(src, libs)

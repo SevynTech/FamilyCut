@@ -1,10 +1,10 @@
-"""familycut_cut - make the family copy of a movie from the choices in its results file.
+"""familycut_cut - make the FamilyCut Edition of a movie from the choices in its results file.
 
     uv run python familycut_cut.py "C:\\path\\movie.familycut.json" [--part START END] [--encoder cpu|gpu] [--force]
 
-What it writes (the original is never changed), in the movie's folder in the clean movie library set with "Plex
-Settings..." in the review screen (an episode: "<show> {edition-FamilyCut}\\Season N\\" in the clean TV library),
-or next to the movie when no clean library is set:
+What it writes (the original is never changed), in the movie's folder in the movie editions library set with "Plex
+Settings..." in the review screen (an episode: "<show> {edition-FamilyCut}\\Season N\\" in the TV editions library),
+or next to the movie when no editions library is set:
   <name> {edition-FamilyCut}.mkv     the movie with the chosen scenes cut. Plex shows it as an edition of the same
                                      movie ("FamilyCut"), with its own watch progress.
   <name> {edition-FamilyCut}.en.srt  the subtitles on the cut movie's time (and on the sound: subtitles that were
@@ -52,7 +52,7 @@ VIDEO = {
     "gpu": ["-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "24", "-b:v", "0",
             "-spatial-aq", "1", "-temporal-aq", "1", "-rc-lookahead", "32", "-bf", "3", "-b_ref_mode", "middle"],
 }
-SIZE = {"cpu": 1.1, "gpu": 2.0}   # about how big the copy comes out next to the original
+SIZE = {"cpu": 1.1, "gpu": 2.0}   # about how big the edition comes out next to the original
 # An HDR movie (PQ or HLG) stays HDR: HEVC 10-bit with its colour information and HDR10 brightness data (H.264 has
 # no HDR). The CPU is slow at this (a 4K movie can take many hours), the graphics card fast. A 10-bit movie that is
 # not HDR is made as ordinary 8-bit H.264, like any other.
@@ -94,8 +94,8 @@ CHUNK = 48000                    # sound samples handled at a time (per channel)
 
 
 def out_path(movie, part=None):
-    """Where the family copy goes: "<name> {edition-FamilyCut}.mkv" in the clean movie library (an episode: in
-    "<show> {edition-FamilyCut}\\Season N\\" in the clean TV library), else next to the movie; see
+    """Where the FamilyCut Edition goes: "<name> {edition-FamilyCut}.mkv" in the movie editions library (an episode: in
+    "<show> {edition-FamilyCut}\\Season N\\" in the TV editions library), else next to the movie; see
     familycut.family_copy_path. A test part (--part) always stays next to the movie, out of the Plex library."""
     movie = Path(movie)
     if part:
@@ -222,7 +222,7 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
         say("The graphics card cannot encode video on this computer (it needs an NVIDIA card); using the CPU.")
         encoder = "cpu"
     if hdr:
-        say("This movie is HDR: the copy stays HDR (HEVC 10-bit)" + (", with the Dolby Vision layer left out (the "
+        say("This movie is HDR: the FamilyCut Edition stays HDR (HEVC 10-bit)" + (", with the Dolby Vision layer left out (the "
             "HDR10 picture under it is kept)" if dv else "") + "." + (" On the CPU that is slow: the graphics card "
             "(Settings) is much faster for HDR." if encoder == "cpu" and fc.gpu_can_encode() else ""))
     out = Path(out) if out else out_path(movie, part)
@@ -370,16 +370,16 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
 
 
 def tell_plex(out, say=print):
-    """The copy is made: ask the Plex server, when one is set (Settings), to scan its folder so it shows up at once.
-    Never fails the make: the copy is there either way."""
+    """The FamilyCut Edition is made: ask the Plex server, when one is set (Settings), to scan its folder so it shows up at once.
+    Never fails the make: the edition is there either way."""
     plex = fc.load_plex()
     if not plex:
         return
     try:
         said = fp.scan(plex["url"], plex["token"], Path(out).parent, "FamilyCut")
-        say("  " + (said or "Plex: the copy is not in one of the server's libraries, so Plex was not asked to scan."))
+        say("  " + (said or "Plex: the edition is not in one of the server's libraries, so Plex was not asked to scan."))
     except fp.PlexError as e:
-        say(f"  Plex could not be told about the copy: {e}")
+        say(f"  Plex could not be told about the edition: {e}")
 
 
 def progress(pipe, total, t0, say):
@@ -409,11 +409,11 @@ def check(out):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Make the family copy of a movie from its FamilyCut results.")
+    ap = argparse.ArgumentParser(description="Make the FamilyCut Edition of a movie from its FamilyCut results.")
     ap.add_argument("results", help="the movie's .familycut.json (or the movie)")
     ap.add_argument("--part", nargs=2, type=float, metavar=("START", "END"), help="only this stretch (seconds)")
     ap.add_argument("--force", action="store_true", help="make it again if it is already there")
-    ap.add_argument("--out", help="where to write the copy (default: the clean library, see out_path)")
+    ap.add_argument("--out", help="where to write the edition (default: the editions library, see out_path)")
     ap.add_argument("--encoder", choices=fc.ENCODERS, help="encode the picture on the CPU (smaller file) or the "
                     "graphics card (faster, bigger file); default: the choice saved in Settings (CPU at first)")
     a = ap.parse_args()
