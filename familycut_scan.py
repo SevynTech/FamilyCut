@@ -37,7 +37,7 @@ VISUAL_GAP = 10.0           # flagged pictures closer than this are one scene
 PARALLEL = 2                # questions in flight; llama.cpp batches them on the graphics card
 CHUNK, OVERLAP = 40, 6      # subtitle lines per question, and how many repeat from the previous chunk
 KEEP_FRAMES = 90.0          # after the scan, pictures this far from a flag are deleted (seconds)
-LONG_KISS = 12.0            # seconds: a kiss between a man and a woman this long counts as passionate (most: 3-8 s)
+LONG_KISS = 12.0            # seconds: a kiss this long counts as passionate, whoever kisses (most: 3-8 s)
 
 # the AI: the same llama.cpp build and Gemma file ProfMute uses for its clean words, so one download serves both
 LLAMA_BUILD = "b11312"
@@ -115,9 +115,14 @@ ORIENTATION = ("talk about being gay, lesbian, bisexual or homosexual: someone s
             "gay, lesbian or bisexual or attracted to their own sex (e.g. 'you're gay', 'I think I'm bisexual', 'he "
             "likes men'), coming out, gay rights or pride, or a slur for gay people. 'Gay' meaning happy or bright "
             "is NOT this")
-# the dialogue categories, always flagged; the short names are the AI's and the results files' (the user sees
-# familycut.REASON_WORDS instead)
-DIALOGUE_KINDS = {"same-sex": SAME_SEX, "gay talk": ORIENTATION}
+SEXUAL_TALK = ("sexual talk, whoever it is about (a man and a woman, two men or two women): a line that describes sex "
+               "or sexual acts, talks about sexual body parts in a sexual way, asks for, offers or boasts about sex, or "
+               "makes a clear sexual joke or innuendo. Love, dating, marriage and kissing are NOT this, and neither is "
+               "swearing that is not about sex ('fuck off', 'what the hell')")
+# the dialogue categories: all are always looked for, and the user's choices (familycut.FLAG_OPTIONS) decide which
+# are flagged. The short names are the AI's and the results files' (the user sees familycut.REASON_WORDS instead).
+DIALOGUE_KINDS = {"same-sex": SAME_SEX, "gay talk": ORIENTATION, "sexual talk": SEXUAL_TALK}
+DIALOGUE_OPTION = {"same-sex": "orientation_talk", "gay talk": "orientation_talk", "sexual talk": "sexual_talk"}
 
 
 def dialogue_prompt(cast):
@@ -129,13 +134,13 @@ def dialogue_prompt(cast):
     return ("You help a parent review a movie before their children watch it. You get numbered subtitle lines. "
             "Point out every line that belongs to one of these categories:\n"
             + "".join(f"- {k}: {v}\n" for k, v in DIALOGUE_KINDS.items()) + who +
-            "Nothing else is flagged: romance, love talk or kissing between a man and a woman is fine. Only flag what "
-            "the lines themselves show; do not invent. Sound descriptions in brackets or parentheses count too.\n"
-            'Answer with JSON only: {"flags": [{"line": <number>, "category": "same-sex" or "gay talk", "reason": '
-            '"<a few words>"}]}. If nothing fits, answer {"flags": []}.')
+            "Nothing outside these categories is flagged. Only flag what the lines themselves show; do not invent. "
+            "Sound descriptions in brackets or parentheses count too.\n"
+            'Answer with JSON only: {"flags": [{"line": <number>, "category": "same-sex", "gay talk" or "sexual talk", '
+            '"reason": "<a few words>"}]}. If nothing fits, answer {"flags": []}.')
 
 
-DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 3")     # kept in dialogue.json: changed categories are read again
+DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 4")     # kept in dialogue.json: changed categories are read again
 
 
 def first_flagged(a):
@@ -168,8 +173,9 @@ def mark_kiss_lengths(rows, step):
 
 def flag_reasons(a, options=None):
     """Why FamilyCut flags this picture (empty: not flagged). options: familycut.load_flag_options() by default.
-    Always: sex scenes, nudity, two men or two women kissing. By choice (Settings): provocative dancing or posing,
-    and a passionate or long kiss between a man and a woman (mark_kiss_lengths first)."""
+    Always: sex scenes and nudity. By choice (Settings): provocative dancing or posing, and kisses - any kiss, or only
+    a passionate or long one (mark_kiss_lengths first) - with the same choices for a man and a woman as for two men
+    or two women. A kiss where the AI could not tell who kisses is flagged when either couple's choice would flag it."""
     options = fc.load_flag_options() if options is None else options
     why = []
     if a.get("sex_scene") is True:
@@ -178,14 +184,18 @@ def flag_reasons(a, options=None):
         why.append(f"nudity ({a['nudity']})")
     if a.get("provocative") is True and options.get("provocative"):
         why.append("provocative dancing or posing")
-    if a.get("kiss") is True and a.get("kissers") in ("man+man", "woman+woman"):
-        why.append(f"same-sex kiss ({a['kissers']})")
-    elif a.get("kiss") is True and options.get("passionate_kiss"):
-        who = " (man+woman)" if a.get("kissers") == "man+woman" else ""
-        if a.get("kiss_kind") in ("passionate", "sexual"):
-            why.append(f"passionate kiss{who}")
-        elif (a.get("kiss_secs") or 0) >= LONG_KISS:
-            why.append(f"long kiss{who}")
+    if a.get("kiss") is True:
+        kissers = a.get("kissers")
+        couples = ["same"] if kissers in ("man+man", "woman+woman") else ["mixed"] if kissers == "man+woman" \
+            else ["mixed", "same"]
+        passionate = a.get("kiss_kind") in ("passionate", "sexual")
+        long_kiss = (a.get("kiss_secs") or 0) >= LONG_KISS
+        who = f" ({kissers})" if kissers in ("man+woman", "man+man", "woman+woman") else " (couple unclear)"
+        strong_on = any(options.get("passionate_kiss" if c == "mixed" else "passionate_same") for c in couples)
+        if (passionate or long_kiss) and strong_on:
+            why.append(("passionate kiss" if passionate else "long kiss") + who)
+        elif any(options.get(f"kiss_{c}") for c in couples):
+            why.append("kiss" + who)
     return why
 
 
@@ -594,7 +604,7 @@ class Scan:
             self.check_stop()
             part = cues[s:s + CHUNK]
             user = "\n".join(f"{s + i + 1}. [{fc.stamp(c[0])}] {c[2]}" for i, c in enumerate(part))
-            for f in gemma.ask(user, 1200, system).get("flags") or []:
+            for f in gemma.ask(user, 2000, system).get("flags") or []:
                 try:
                     idx = int(f.get("line")) - 1
                 except (TypeError, ValueError, AttributeError):
@@ -607,7 +617,9 @@ class Scan:
         for idx in sorted(flags):
             self.check_stop()
             kind = flags[idx][0]
-            ok, why = (self.check_same_sex if kind == "same-sex" else self.check_orientation)(gemma, cues, idx, cast)
+            check = {"same-sex": self.check_same_sex, "gay talk": self.check_orientation,
+                     "sexual talk": self.check_sexual_talk}[kind]
+            ok, why = check(gemma, cues, idx, cast)
             if not ok and kind == "same-sex" and why.endswith("unclear"):    # maybe still about sexual orientation
                 ok2, why2 = self.check_orientation(gemma, cues, idx, cast)
                 if ok2:
@@ -669,6 +681,20 @@ class Scan:
         a = gemma.ask(lines, 200, system)
         return a.get("gay_talk") is True, f"about {a.get('about') or '?'}"
 
+    def check_sexual_talk(self, gemma, cues, idx, cast):
+        """Second look at a line that may be sexual talk: is it really about sex, from 10 lines either side?
+        -> (keep, explanation)."""
+        lo, hi = max(0, idx - 10), min(len(cues), idx + 11)
+        lines = "\n".join(f"{'>>' if i == idx else '  '} [{fc.stamp(cues[i][0])}] {cues[i][2]}" for i in range(lo, hi))
+        system = ("You check one movie subtitle line, marked >>, for a parent. Does the marked line itself talk about "
+                  "sex - describing sex or sexual acts, sexual body parts in a sexual way, asking for, offering or "
+                  "boasting about sex, or a clear sexual joke or innuendo - whoever it is about? Love, dating, "
+                  "marriage or a kiss does not count, nor swearing that is not about sex ('fuck off', 'what the "
+                  "hell'), nor a line that only follows such talk without saying it. Answer with JSON only: "
+                  "{\"sexual\": true/false, \"about\": \"<who or what, a few words>\"}")
+        a = gemma.ask(lines, 200, system)
+        return a.get("sexual") is True, f"about {a.get('about') or '?'}"
+
     # 5. the results
     def write_results(self, info, srt, timing, closer, dialogue, cast):
         self.say("Finding the shot changes around each flag...")
@@ -687,9 +713,11 @@ class Scan:
                   "frames": [{"t": r["t"], "file": r["frame"], "why": flag_reasons(r, options),
                               "note": r.get("note", "")} for r in g]} for g in groups]
         for f in dialogue["flags"]:
-            flags.append({"kind": "dialogue", "start": fc.movie_time(f["start"], timing),
-                          "end": fc.movie_time(f["end"], timing), "cue": f["cue"], "text": f["text"],
-                          "reasons": [f"{k}: {v}" for k, v in f["why"].items()]})
+            why = {k: v for k, v in f["why"].items() if options.get(DIALOGUE_OPTION.get(k, ""), True)}
+            if why:
+                flags.append({"kind": "dialogue", "start": fc.movie_time(f["start"], timing),
+                              "end": fc.movie_time(f["end"], timing), "cue": f["cue"], "text": f["text"],
+                              "reasons": [f"{k}: {v}" for k, v in why.items()]})
         flags.sort(key=lambda f: f["start"])
         for n, f in enumerate(flags, 1):
             self.check_stop()

@@ -786,26 +786,44 @@ def edit_settings(root, on_saved=None):
     # what the scan flags (familycut.FLAG_OPTIONS; the rest is always flagged)
     ttk.Label(flag_tab, text="What to flag", style="Head.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 6))
     ttk.Label(flag_tab, wraplength=640, justify="left", text=(
-        "Always flagged: sex scenes, nudity, kissing between two men or two women, and dialogue about a same-sex "
-        "relationship or sexual orientation. A flag is only a question for you: for each one you choose to cut "
-        "it, mute or replace a word, or leave it in.")).grid(row=1, column=0, sticky="w")
+        "Sex scenes and nudity are always flagged. Choose what else to flag below. A flag is only a question for "
+        "you: for each one you choose to cut it, mute or replace a word, or leave it in.")).grid(
+        row=1, column=0, sticky="w")
     flag_opts = fc.load_flag_options()
-    passionate = tk.BooleanVar(value=flag_opts["passionate_kiss"])
-    ttk.Checkbutton(flag_tab, variable=passionate, text="Also flag passionate kisses between a man and a woman").grid(
-        row=2, column=0, sticky="w", pady=(14, 0))
+    flag_vars = {k: tk.BooleanVar(value=v) for k, v in flag_opts.items()}
+
+    kisses = ttk.Frame(flag_tab)          # the same choices for every couple, side by side
+    kisses.grid(row=2, column=0, sticky="w", pady=(16, 0))
+    ttk.Label(kisses, text="Kissing").grid(row=0, column=0, sticky="w", padx=(0, 30))
+    for c, text in ((1, "A man and a woman"), (2, "Two men or two women")):
+        ttk.Label(kisses, text=text, style="Muted.TLabel").grid(row=0, column=c, padx=14)
+    for r, (text, keys) in enumerate((("Any kiss", ("kiss_mixed", "kiss_same")),
+                                      ("A passionate or long kiss", ("passionate_kiss", "passionate_same"))), 1):
+        ttk.Label(kisses, text=text).grid(row=r, column=0, sticky="w", padx=(0, 30), pady=3)
+        for c, key in enumerate(keys, 1):
+            ttk.Checkbutton(kisses, variable=flag_vars[key]).grid(row=r, column=c, pady=3)
     ttk.Label(flag_tab, style="Muted.TLabel", wraplength=640, justify="left", text=(
-        "Making out, kissing as part of sex, or a kiss that goes on for 12 seconds or more. An ordinary movie "
-        "kiss is not flagged.")).grid(row=3, column=0, sticky="w", pady=(4, 0))
-    provocative = tk.BooleanVar(value=flag_opts["provocative"])
-    ttk.Checkbutton(flag_tab, variable=provocative, text="Also flag provocative dancing or posing, even by one "
-                    "person").grid(row=4, column=0, sticky="w", pady=(14, 0))
-    ttk.Label(flag_tab, style="Muted.TLabel", wraplength=640, justify="left", text=(
-        "Stripping, pole or lap dancing, grinding, twerking, or posing in lingerie, even with clothes on. Ordinary "
-        "dancing at a party or a wedding is not flagged.")).grid(row=5, column=0, sticky="w", pady=(4, 0))
+        "Passionate: making out, or kissing as part of sex. Long: a kiss that goes on for 12 seconds or more. "
+        "\"Any kiss\" also flags an ordinary movie kiss.")).grid(row=3, column=0, sticky="w", pady=(4, 0))
+
+    others = (("orientation_talk", "Dialogue about a same-sex relationship or sexual orientation",
+               "Someone talking about their husband or wife, boyfriend or girlfriend of the same sex, about being gay, "
+               "lesbian or bisexual, or coming out, and slurs."),
+              ("sexual_talk", "Sexual talk, whoever it is about",
+               "Lines that describe sex, ask for or boast about it, or make a clear sexual joke. Love, dating, "
+               "marriage and swearing that is not about sex are not flagged (ProfMute takes care of the swearing)."),
+              ("provocative", "Provocative dancing or posing, even by one person",
+               "Stripping, pole or lap dancing, grinding, twerking, or posing in lingerie, even with clothes on. "
+               "Ordinary dancing at a party or a wedding is not flagged."))
+    for n, (key, text, hint) in enumerate(others):
+        ttk.Checkbutton(flag_tab, variable=flag_vars[key], text=text).grid(row=4 + 2 * n, column=0, sticky="w",
+                                                                          pady=(14, 0))
+        ttk.Label(flag_tab, style="Muted.TLabel", wraplength=620, justify="left", text=hint).grid(
+            row=5 + 2 * n, column=0, sticky="w", padx=(26, 0), pady=(2, 0))
     ttk.Label(flag_tab, style="Muted.TLabel", wraplength=640, justify="left", text=(
         "These choices are used the next time a movie is scanned. A movie already scanned keeps what it found; "
-        "scan it again to use new choices (your choices for scenes still flagged are kept).")).grid(
-        row=6, column=0, sticky="w", pady=(18, 0))
+        "scan it again to use new choices. That is quick: what the AI saw and read is kept, and your choices "
+        "for scenes still flagged are kept too.")).grid(row=10, column=0, sticky="w", pady=(18, 0))
 
     R = 4                     # the rows below start here
     ttk.Label(box, text="Plex libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
@@ -874,8 +892,7 @@ def edit_settings(root, on_saved=None):
             if a in new and b in new and (fc.inside(new[b], new[a]) or fc.inside(new[a], new[b])):
                 return messagebox.showerror("FamilyCut", "An editions library cannot be inside its original library "
                                             "(or the other way round).", parent=win)
-        fc.save_settings(libraries=new, encoder=encoder.get(), flag={**flag_opts, "passionate_kiss": passionate.get(),
-                                                                "provocative": provocative.get()},
+        fc.save_settings(libraries=new, encoder=encoder.get(), flag={k: v.get() for k, v in flag_vars.items()},
                          plex={"url": url, "token": token} if url else {})
         if on_saved:
             on_saved()

@@ -363,25 +363,33 @@ def load_plex():
         return {}
 
 
-# What the scan flags besides what it always flags (sex scenes, nudity, same-sex kisses, dialogue about same-sex
-# relationships or sexual orientation): choices in Settings, used when a movie is scanned.
-FLAG_OPTIONS = {"passionate_kiss": True,     # a passionate or sexual kiss between a man and a woman
-                "provocative": True}        # sexually provocative dancing or posing, even by one person
+# What the scan flags besides sex scenes and nudity (always): choices in Settings, used when a movie's results are
+# written. Every choice about couples comes in a pair, a man and a woman / two men or two women, with the same
+# default, so both are treated alike.
+FLAG_OPTIONS = {"kiss_mixed": False,         # any kiss between a man and a woman
+                "kiss_same": False,          # any kiss between two men or two women
+                "passionate_kiss": True,     # a passionate, sexual or long kiss between a man and a woman
+                "passionate_same": True,     # the same between two men or two women
+                "orientation_talk": True,    # dialogue about a same-sex relationship or sexual orientation
+                "sexual_talk": True,         # sexual talk, whoever it is about
+                "provocative": True}         # sexually provocative dancing or posing, even by one person
 
 
 # How a flag's reason is shown. The scan's own short names stay in the results files and in the AI's instructions
 # (so saved scans stay valid); the user sees these words instead.
-REASON_WORDS = {"same-sex": "same-sex relationship", "gay talk": "sexual orientation",
-                "same-sex kiss (man+man)": "same-sex kiss (two men)",
-                "same-sex kiss (woman+woman)": "same-sex kiss (two women)"}
+REASON_WORDS = {"same-sex": "same-sex relationship", "gay talk": "sexual orientation", "sexual talk": "sexual talk"}
+COUPLE_WORDS = {"(man+woman)": "(a man and a woman)", "(man+man)": "(two men)", "(woman+woman)": "(two women)"}
 
 
 def reason_text(reason):
-    """A flag's reason as the user sees it: "gay talk: about Freddie" -> "sexual orientation: about Freddie"."""
+    """A flag's reason as the user sees it: "gay talk: about Freddie" -> "sexual orientation: about Freddie",
+    "same-sex kiss (man+man)" (results written before 1.0.0) -> "kiss (two men)"."""
     head, sep, rest = reason.partition(": ")
     if sep and head in REASON_WORDS:
         return f"{REASON_WORDS[head]}: {rest}"
-    return REASON_WORDS.get(reason, reason)
+    for a, b in COUPLE_WORDS.items():
+        reason = reason.replace(a, b)
+    return reason.replace("same-sex kiss", "kiss")
 
 
 def load_flag_options():

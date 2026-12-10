@@ -24,20 +24,33 @@ ProfMute on its own is all you need.
 
 ## What it points out
 
-Always:
-- sex scenes and nudity
-- kissing between two men or two women
-- dialogue about a same-sex relationship or about sexual orientation, including slurs. For each line you choose: cut
-  it, mute a word, replace a word with another one, or leave it in
+Sex scenes and nudity are always pointed out. Everything else is your choice, in **Settings > What to flag**, and
+every choice about couples is made the same way for a man and a woman as for two men or two women:
 
-By choice, in **Settings > What to flag** (both on to start with):
-- passionate kissing between a man and a woman: making out, kissing as part of sex, or a kiss that goes on for 12
-  seconds or more (an ordinary movie kiss is not flagged)
-- provocative dancing or posing, even by one person
+| Kissing | A man and a woman | Two men or two women |
+|---|---|---|
+| Any kiss | off to start with | off to start with |
+| A passionate or long kiss | on to start with | on to start with |
+
+A passionate kiss is making out or kissing as part of sex; a long kiss goes on for 12 seconds or more. With "Any
+kiss" ticked, an ordinary movie kiss is pointed out too.
+
+| Also | To start with |
+|---|---|
+| Dialogue about a same-sex relationship or sexual orientation, including slurs | on |
+| Sexual talk, whoever it is about | on |
+| Provocative dancing or posing, even by one person | on |
+
+For a line of dialogue you choose to cut it, mute a word, replace a word with another one, or leave it in. Love,
+dating, marriage and ordinary swearing are not flagged as dialogue; the swearing is
+[ProfMute](https://github.com/SevynTech/ProfMute)'s job.
 
 Some parents want to see these first so they can choose the moment to talk about them with their children; others
-are happy to leave them in. Both are the right use of FamilyCut. Every flag is shown to you with pictures, the lines
-spoken and a player, and **nothing is cut until you choose to cut it.**
+are happy to leave them in, or turn them off altogether. All of that is the right use of FamilyCut. Every flag is
+shown to you with pictures, the lines spoken and a player, and **nothing is cut until you choose to cut it.**
+
+Changed your mind about a choice? Scan the movie again: what the AI saw and read is kept, so it is quick, and your
+decisions for the scenes still flagged are kept too.
 
 ## How well it works
 
