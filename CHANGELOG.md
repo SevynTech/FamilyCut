@@ -14,7 +14,9 @@ The first release.
   Plex. A stopped scan goes on where it stopped.
 - **Review screen**: every flag with pictures, the lines spoken and a built-in player; cuts snap to shot changes,
   with a sound fade of your choice and a preview of the cut.
-- **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut. When you cut
+- **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut. Pick several
+  movies on the start screen and ProfMute takes them as one batch: it listens to each, asks its questions together
+  and shows each transcript, and each movie is done in FamilyCut as soon as its transcript is checked. When you cut
   nothing but cleaned the language, a ProfMute Edition is made instead of a FamilyCut Edition.
 - **FamilyCut Editions** as Plex editions, with subtitles that follow the cuts; HDR stays HDR; CPU or graphics card.
 - **What to flag** (Settings): sex scenes and nudity always; everything else is a choice, and every choice about

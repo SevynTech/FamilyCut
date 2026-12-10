@@ -127,6 +127,7 @@ class Home(tk.Tk):
         self.next_id = 1
         self.batch = Counter()              # what the queue has done since it was last empty: (kind, state) -> count
         self.log_progress = False           # the last line of the messages is a progress line (replaced by the next)
+        self.language = None                # ProfMute open with picked movies: {"proc", "movies": {results: movie}}
         self.build()
         self.load_library()
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -161,13 +162,17 @@ class Home(tk.Tk):
         acts.pack(anchor="w", fill="x", pady=(8, 0))
         self.scan_btn = ttk.Button(acts, text="Scan", style="Big.TButton", command=self.queue_scans)
         self.review_btn = ttk.Button(acts, text="Review...", command=self.review)
+        self.lang_btn = ttk.Button(acts, text="Clean the language...", command=self.clean_language)
         self.make_btn = ttk.Button(acts, text="Make the FamilyCut Edition", command=self.queue_makes)
-        for b in (self.scan_btn, self.review_btn, self.make_btn):
-            b.pack(side="left", padx=(0, 6))
+        for i, b in enumerate((self.scan_btn, self.review_btn, self.lang_btn)):
+            b.grid(row=0, column=i, sticky="w", padx=(0, 6))
+        self.make_btn.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
         ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left", text=(
             "Scan: the AI looks at the movie and reads its subtitles (30-60 minutes for a two-hour movie, on "
-            "the graphics card). Review: decide what happens to each flagged scene, and clean the language with "
-            "ProfMute. Make: the FamilyCut Edition, with your cuts.")).pack(anchor="w", pady=(8, 0))
+            "the graphics card). Review: decide what happens to each flagged scene, and pick any words to say "
+            "instead. Clean the language: ProfMute listens to the picked movies, asks its questions together and "
+            "shows each transcript. Make: the FamilyCut Edition, with your cuts and the clean language.")).pack(
+            anchor="w", pady=(8, 0))
 
         self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0)
         self.bar.pack(fill="x", pady=(14, 4))
@@ -242,6 +247,9 @@ class Home(tk.Tk):
     # ------------------------------------------------------------------ the library (libraryview.LibraryView)
     def load_library(self):
         self.index = results_index()
+        for results in self.index.values():       # ProfMute's answers that came while FamilyCut was closed
+            if not self.in_language(results) and str(results) not in self.reviews:
+                fl.take_pending(results)
         self.view.load()
 
     def view_note(self, kind, text):
@@ -277,6 +285,7 @@ class Home(tk.Tk):
         self.review_btn.state(["!disabled"] if one else ["disabled"])
         for b in (self.scan_btn, self.make_btn):
             b.state(["!disabled"] if items else ["disabled"])
+        self.lang_btn.state(["!disabled"] if items and not self.language else ["disabled"])
 
     def refresh(self, movie, made=False):
         """Show a movie's new status after a job or a review (made: a FamilyCut Edition was just written)."""
@@ -299,6 +308,9 @@ class Home(tk.Tk):
         if self.busy_with(results):
             return messagebox.showinfo("FamilyCut", "This movie is being scanned or made right now; review it when "
                                        "that is done.", parent=self)
+        if self.in_language(results):
+            return messagebox.showinfo("FamilyCut", "ProfMute is cleaning this movie's language right now; review it "
+                                       "when ProfMute is closed.", parent=self)
         if str(results) in self.reviews and self.reviews[str(results)].poll() is None:
             return
         self.reviews[str(results)] = subprocess.Popen([str(GUI_PY), str(fc.HERE / "familycut_gui.py"), str(results),
@@ -309,6 +321,98 @@ class Home(tk.Tk):
         return any(j["state"] in ("waiting", "running") and str(fc.results_path(j["movie"])) == str(results)
                    for j in self.jobs)
 
+    def in_language(self, results):
+        """ProfMute is open with this movie (Clean the language)."""
+        return bool(self.language) and str(results) in self.language["movies"]
+
+    # ------------------------------------------------------------------ the language: ProfMute, for several movies
+    def clean_language(self):
+        """ProfMute's window for the picked movies: it listens to each, asks its questions together and shows each
+        transcript; each movie's answer comes back when its transcript is checked (familycut_language)."""
+        if self.language:
+            return
+        picked = self.selected_movies()
+        notes, ok, open_flags, again = [], [], [], []
+        for _, m in picked:
+            results = fc.results_path(m)
+            if not results.exists():
+                notes.append(f"{m.stem}: not scanned yet")
+            elif str(results) in self.reviews and self.reviews[str(results)].poll() is None:
+                notes.append(f"{m.stem}: close its review window first")
+            elif self.busy_with(results):
+                notes.append(f"{m.stem}: it is in the queue (scan or make)")
+            else:
+                fl.take_pending(results)
+                data = fc.load(results)
+                if not data.get("movie") or not Path(data["movie"]).is_file():
+                    notes.append(f"{m.stem}: the movie file is missing")
+                    continue
+                ok.append((results, data))
+                if any(not (data["decisions"].get(str(f["id"])) or {}).get("action") for f in data["flags"]):
+                    open_flags.append(m.stem)
+                if data.get("language"):
+                    again.append(m.stem)
+        if notes:
+            messagebox.showinfo("FamilyCut", "Left out:\n" + "\n".join(notes), parent=self)
+        if not ok:
+            return
+        if self.job:
+            return messagebox.showinfo("FamilyCut", "A scan or a make is running, and ProfMute uses the graphics card "
+                                       "too. Clean the language when the queue is done.", parent=self)
+        if open_flags and not messagebox.askyesno("FamilyCut", (
+                f"{open_flags[0]} is" if len(open_flags) == 1 else f"{len(open_flags)} of these are")
+                + " not fully reviewed yet. A word you choose to say instead after this is not in ProfMute's check "
+                "(clean that movie's language again then).\n\nClean the language now anyway?", parent=self):
+            return
+        if again and not messagebox.askyesno("FamilyCut", (
+                f"{again[0]}'s language has" if len(again) == 1 else f"{len(again)} of these have their language")
+                + " been cleaned already. ProfMute uses what it heard before (unless its settings changed), and your "
+                "answers there are kept.\n\nClean it again?", parent=self):
+            ok = [(r, d) for r, d in ok if not d.get("language")]
+            if not ok:
+                return
+        try:
+            proc = fl.open_profmute_batch([d for _, d in ok])
+        except RuntimeError as e:
+            return messagebox.showerror("FamilyCut", str(e), parent=self)
+        self.language = {"proc": proc, "movies": {str(r): d["movie"] for r, d in ok}, "done": []}
+        self.selection_changed()
+        if self.text.index("end-1c") != "1.0":
+            self.log("")
+        self.log(f"===== Language: ProfMute is open with {len(ok)} movie(s) =====")
+        self.log("Press Start there. ProfMute listens to each movie, asks its questions together and shows each "
+                 "transcript; each movie is done here when its transcript is checked.")
+        if any(j["state"] == "waiting" for j in self.jobs):
+            self.language["told"] = True
+            self.log("The queue waits until ProfMute is closed (both use the graphics card).")
+        self.job_note.configure(text=f"ProfMute is open with {len(ok)} movie(s).")
+
+    def language_answers(self):
+        """The movies whose transcript was checked in ProfMute since the last look: their answer taken, their row
+        updated."""
+        lang = self.language
+        for results, movie in lang["movies"].items():
+            if results in lang["done"] or not fl.result_file(movie).exists():
+                continue
+            got = fl.take_pending(results)
+            if got:
+                lang["done"].append(results)
+                self.refresh(movie)
+                said = f", {got['said']} said in the actor's voice" if got.get("said") else ""
+                self.log(f"Language checked: {Path(movie).stem} ({got['spots']} spot(s) to clean{said}).")
+
+    def language_closed(self):
+        """ProfMute closed: the last answers, and which movies are still to do."""
+        self.language_answers()
+        lang, self.language = self.language, None
+        done = len(lang["done"])
+        left = [Path(m).stem for r, m in lang["movies"].items() if r not in lang["done"]]
+        self.log(f"ProfMute closed: the language of {done} movie(s) checked"
+                 + (f"; not done: {', '.join(left)}" if left else "") + ".")
+        self.job_note.configure(text=f"Language checked for {done} movie(s)." + (
+            f" Not done: {len(left)} (pick them and press Clean the language again)." if left else ""))
+        self.selection_changed()
+
     # ------------------------------------------------------------------ the queue
     def add_job(self, kind, movie, force=False):
         if any(j["movie"] == movie and j["kind"] == kind and j["state"] in ("waiting", "running") for j in self.jobs):
@@ -318,6 +422,9 @@ class Home(tk.Tk):
         self.jobs.append(job)
         what = ("Scan  " if kind == "scan" else "Make  ") + Path(movie).stem
         self.qtree.insert("", "end", iid=job["id"], values=(what, "waiting"))
+        if self.language and not self.language.get("told"):
+            self.language["told"] = True
+            self.log("The queue waits until ProfMute is closed (both use the graphics card).")
 
     def queue_scans(self):
         picked = self.selected_movies()
@@ -343,8 +450,12 @@ class Home(tk.Tk):
             if str(results) in self.reviews and self.reviews[str(results)].poll() is None:
                 notes.append(f"{m.stem}: close its review window first")
                 continue
+            if self.in_language(results) and str(results) not in self.language["done"]:
+                notes.append(f"{m.stem}: ProfMute is still cleaning its language")
+                continue
+            fl.take_pending(results)
             data = fc.load(results)
-            open_flags = sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
+            open_flags =sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
             if not fc.cuts_chosen(data) and not data.get("language"):
                 notes.append(f"{m.stem}: nothing is cut and the language is not cleaned, so there is nothing to make")
                 continue
@@ -352,7 +463,7 @@ class Home(tk.Tk):
             if open_flags:
                 warn.append(f"{open_flags} flag(s) have no choice yet and stay in")
             if not data.get("language"):
-                warn.append("the language has not been cleaned (Review > Clean the language)")
+                warn.append("the language has not been cleaned (Clean the language)")
             if not fc.cuts_chosen(data):
                 warn.append("nothing is cut, so a ProfMute Edition is made instead (only the language cleaned, "
                             "the picture copied as it is)")
@@ -520,7 +631,11 @@ class Home(tk.Tk):
                 self.refresh(movie)
                 if code == MAKE_NOW:
                     self.add_job("make", Path(movie), force=True)
-        if self.job is None:
+        if self.language:                                   # ProfMute open with picked movies (Clean the language)
+            self.language_answers()
+            if self.language["proc"].poll() is not None:
+                self.language_closed()
+        if self.job is None and not self.language:          # (ProfMute uses the graphics card too)
             self.start_next()
         self.after(200, self.poll)
 

@@ -20,8 +20,8 @@ notifications, and only if you choose to set them (see [Plex server](#plex-serve
 
 FamilyCut works on scenes. The language is cleaned by [ProfMute](https://github.com/SevynTech/ProfMute), which comes
 with FamilyCut and is also a program on its own: it mutes the words on your word list, or says a clean word in their
-place in the actor's own voice. From FamilyCut's review screen, **Clean the language** opens ProfMute for that movie,
-and the FamilyCut Edition then has both your scene choices and the cleaned language.
+place in the actor's own voice. **Clean the language** opens ProfMute for the movies you picked (or, from a review
+screen, for that movie), and each FamilyCut Edition then has both your scene choices and the cleaned language.
 
 The two programs look and work the same, use the same Plex libraries, and show each other's work: every movie in the
 list shows whether it has a FamilyCut Edition, a ProfMute Edition, or both. If you only want the language cleaned,
@@ -115,12 +115,20 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
 3. **Review**: double-click a scanned movie. For each flag choose **Cut the scene**, **Replace a word**, **Mute a
    word** or **Leave it in**. Adjust where a cut starts and ends (it snaps to shot changes, where cuts look
    cleanest), choose how long the sound fades, and preview the cut.
-4. **Clean the language** (optional): in the review screen, press **Clean the language (ProfMute)...**. ProfMute's
-   own window opens with the movie filled in: it listens, asks about the words it is unsure of (you can listen to
-   each), and shows you the transcript. Your word swaps from FamilyCut are already in it.
+4. **Clean the language** (optional): pick the movies you have reviewed on the start screen and press **Clean the
+   language...** (or, for one movie, **Clean the language (ProfMute)...** in its review screen). ProfMute's own window
+   opens with those movies in its queue. Press Start there: it listens to each movie (you can walk away), then asks
+   all its questions together (you can listen to each), then shows you each movie's transcript. Your word swaps from
+   FamilyCut (husband -> spouse, for example) are already in them. Each movie is done in FamilyCut as soon as its
+   transcript is checked, so if you stop halfway, the ones you finished stay finished. ProfMute uses the graphics
+   card too, so the queue waits while ProfMute is open.
 5. **Make**: press **Done: make the FamilyCut Edition** (or Make on the start screen; **Show** "Ready to make" lists
    every movie you have finished reviewing). The edition is written as `Movie (Year) {edition-FamilyCut}.mkv`, with
    subtitles that follow the cuts.
+
+**A whole batch, start to finish:** scan them all (overnight if you like), review them all, pick them all and press
+**Clean the language...**, then pick them all and press **Make the FamilyCut Edition**. Review before you clean the
+language: a word swap chosen afterwards is not in ProfMute's check, and that movie's language needs cleaning again.
 
 ## Where the editions go
 

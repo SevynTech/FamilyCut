@@ -1,11 +1,12 @@
-"""familycut_language - the movie's language cleaned by ProfMute, in ProfMute's own window.
+"""familycut_language - the movies' language cleaned by ProfMute, in ProfMute's own window.
 
-FamilyCut opens ProfMute (profmute_gui.py --familycut <request>) with the movie filled in. The user sees all of
-ProfMute's settings and presses Start there; ProfMute listens, asks about the words it is not sure of, and shows the
-transcript to check, with FamilyCut's word swaps (dialogue flags set to "Replace a word" / "Mute a word") already in
-it on the words Whisper heard. Nothing is written then: ProfMute hands back its saved analysis and the command
-that writes the clean sound from it, kept in the results as "language", and FamilyCut runs that command when it
-makes the FamilyCut Edition.
+FamilyCut opens ProfMute (profmute_gui.py --familycut <request>) with one movie (from its review screen) or several
+(from the start screen) filled in. The user sees all of ProfMute's settings and presses Start there; ProfMute
+listens to each movie, asks about the words it is not sure of, and shows each transcript to check, with FamilyCut's
+word swaps (dialogue flags set to "Replace a word" / "Mute a word") already in it on the words Whisper heard.
+Nothing is written then: for each movie, as soon as its transcript is checked, ProfMute hands back its saved
+analysis and the command that writes the clean sound from it (work\\<movie>-<hash>\\language-result.json), kept in
+the results as "language", and FamilyCut runs that command when it makes the FamilyCut Edition.
 
 The analysis, its Play clips and that later write live in FamilyCut's work folder (work\\<movie>-<hash>\\), not
 next to the movie, so nothing lands in a Plex library.
@@ -68,8 +69,31 @@ def seeds(data):
     return out, skipped
 
 
-def open_profmute(results, data):
-    """Open ProfMute's window for this movie. -> (process, result file) or raises RuntimeError with what is wrong."""
+def result_file(movie):
+    """Where ProfMute puts its answer for a movie (take_result picks it up)."""
+    return work_dir(movie) / "language-result.json"
+
+
+def movie_request(data):
+    """One movie for ProfMute: its work places in FamilyCut's work folder and FamilyCut's word swaps. Its earlier
+    answer and sound files are cleared (ProfMute would ask before replacing them); its saved analysis is kept, so
+    ProfMute carries on from it."""
+    movie = Path(data["movie"])
+    work = work_dir(movie)
+    work.mkdir(parents=True, exist_ok=True)
+    result = result_file(movie)
+    out = work / "clean-sound.mkv"
+    for old in (result, out, work / "clean-sound.en.srt"):
+        old.unlink(missing_ok=True)
+    seed, _ = seeds(data)
+    return {"movie": str(movie), "srt": data.get("srt") or "", "title": movie.name,
+            "review": str(work / "language-review.json"), "out": str(out),
+            "out_srt": str(work / "clean-sound.en.srt"), "seed": seed, "result": str(result)}
+
+
+def open_profmute_for(datas, request):
+    """Open ProfMute's window for these movies (their results data) with the request written to `request`.
+    -> the process, or raises RuntimeError with what is wrong."""
     problem = fc.profmute_problem()
     if problem:
         raise RuntimeError(problem)
@@ -78,25 +102,36 @@ def open_profmute(results, data):
     if not py:
         raise RuntimeError("ProfMute is installed but has not been set up yet: start ProfMute once from its desktop "
                            "shortcut (it finishes setting itself up), then try again.")
-    gui = pm / "profmute_gui.py"
     pyw = py.with_name("pythonw.exe")
-    movie = Path(data["movie"])
-    work = work_dir(movie)
-    work.mkdir(parents=True, exist_ok=True)
-    result = work / "language-result.json"
-    result.unlink(missing_ok=True)
-    out = work / "clean-sound.mkv"
-    for old in (out, work / "clean-sound.en.srt"):     # ProfMute would ask before replacing them
-        old.unlink(missing_ok=True)
-    seed, _ = seeds(data)
-    request = {"movie": str(movie), "srt": data.get("srt") or "", "title": movie.name,
-               "review": str(work / "language-review.json"), "out": str(out),
-               "out_srt": str(work / "clean-sound.en.srt"), "seed": seed, "result": str(result)}
-    req = work / "language-request.json"
-    req.write_text(json.dumps(request, indent=1), encoding="utf-8")
-    proc = subprocess.Popen([str(pyw if pyw.exists() else py), str(gui), "--familycut", str(req)], cwd=str(pm),
-                            creationflags=fc.NO_WINDOW)
-    return proc, result
+    request = Path(request)
+    request.parent.mkdir(parents=True, exist_ok=True)
+    request.write_text(json.dumps({"version": 2, "movies": [movie_request(d) for d in datas]}, indent=1),
+                       encoding="utf-8")
+    return subprocess.Popen([str(pyw if pyw.exists() else py), str(pm / "profmute_gui.py"), "--familycut",
+                             str(request)], cwd=str(pm), creationflags=fc.NO_WINDOW)
+
+
+def open_profmute(results, data):
+    """Open ProfMute's window for this movie (the review screen). -> (process, result file) or raises RuntimeError."""
+    proc = open_profmute_for([data], work_dir(data["movie"]) / "language-request.json")
+    return proc, result_file(data["movie"])
+
+
+def open_profmute_batch(datas):
+    """Open ProfMute's window for several movies (the start screen): it listens to each, asks its questions
+    together and shows each transcript; each answer comes back by itself (take_pending). -> the process."""
+    return open_profmute_for(datas, WORK / "language-batch.json")
+
+
+def take_pending(results):
+    """Pick up ProfMute's answer for a movie if one is waiting (it may have been written while FamilyCut was closed).
+    -> the "language" entry taken, or None."""
+    try:
+        data = fc.load(results)
+    except (OSError, ValueError):
+        return None
+    result = result_file(data["movie"])
+    return take_result(results, data, result) if result.exists() else None
 
 
 def take_result(results, data, result):

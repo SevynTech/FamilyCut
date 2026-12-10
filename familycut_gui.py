@@ -100,7 +100,9 @@ class Review(tk.Tk):
         self.frames = Path(self.data.get("frames_dir", ""))
         self.profmute = fc.find_profmute()
         self.language = None             # ProfMute's window while it is open: (process, its result file)
-        fl.take_result(self.path, self.data, fl.work_dir(self.movie) / "language-result.json")   # (closed earlier)
+        # ProfMute's answer, if it came while this window was closed; save() writes the language only when this
+        # window took one (otherwise the start screen may have taken a newer one meanwhile)
+        self.took_language = bool(fl.take_result(self.path, self.data, fl.result_file(self.movie)))
         self.player = None
         self.mode = None                 # what the player has: "scene" (the movie), "preview", or None
         self.span = (0.0, 1.0)           # the stretch the seek bar shows (seconds, in what the player has)
@@ -720,6 +722,7 @@ class Review(tk.Tk):
         self.language = None
         self.lang_btn.configure(state="normal")
         got = fl.take_result(self.path, self.data, result)
+        self.took_language = self.took_language or bool(got)
         self.lang_note.configure(text=fl.summary(self.data) if got else
                                  "ProfMute closed before the transcript was done, so nothing changed. "
                                  + fl.summary(self.data))
@@ -735,7 +738,7 @@ class Review(tk.Tk):
         except (OSError, ValueError):
             fresh = dict(self.data)
         fresh["decisions"] = self.data["decisions"]
-        if self.data.get("language"):
+        if self.took_language and self.data.get("language"):
             fresh["language"] = {**(fresh.get("language") or {}), **self.data["language"]} \
                 if (fresh.get("language") or {}).get("review") == self.data["language"].get("review") \
                 else self.data["language"]
