@@ -35,8 +35,9 @@ Be clear about what an AI can and cannot do:
   sometimes (a hug can look like an embrace). This is why you review every flag.
 - **Dialogue** is read from the subtitles. Who is speaking is a guess, so every dialogue flag is checked a second
   time with the lines around it, and with the cast list from Plex when a Plex server is set.
-- Something that happens in less than 3 seconds can be missed, and so can anything that is only heard, not shown or
-  in the subtitles.
+- Something that happens in less than 3 seconds can be missed (a quick kiss in the background of a crowd, like the
+  one in the final celebration of *Star Wars: The Rise of Skywalker*), and so can anything that is only heard, not
+  shown or in the subtitles.
 
 So: FamilyCut is a strong first pass that saves you watching every movie in advance, not a guarantee.
 
