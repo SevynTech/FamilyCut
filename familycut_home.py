@@ -67,8 +67,26 @@ def episode_name(p, show):
     return name.strip(" -") or p.stem
 
 
+_ALIASES = {}               # normcase(\\server\share\...) -> normcase(Z:\...) for the Plex library folders
+
+
+def library_aliases():
+    """A library on a mapped drive (M:\\Media\\Movies) as Windows also writes it (\\\\server\\share\\...), so a movie
+    saved under either name is found."""
+    for root in fc.load_libraries().values():
+        if root and root not in _ALIASES.values():
+            try:
+                real = os.path.normcase(os.path.realpath(root))
+            except OSError:
+                continue
+            if real != os.path.normcase(root):
+                _ALIASES[real] = os.path.normcase(root)
+    return _ALIASES
+
+
 def results_index():
     """Every scanned movie: {normcase(movie path): results path}, from FamilyCut's work folder."""
+    aliases = library_aliases()
     out = {}
     for p in list(fc.WORK.glob("*/*.familycut.json")):
         try:
@@ -76,7 +94,12 @@ def results_index():
         except (OSError, json.JSONDecodeError):
             continue
         if movie:
-            out[os.path.normcase(movie)] = p
+            key = os.path.normcase(movie)
+            for real, root in aliases.items():
+                if key == real or key.startswith(real + os.sep):
+                    key = root + key[len(real):]
+                    break
+            out[key] = p
     return out
 
 

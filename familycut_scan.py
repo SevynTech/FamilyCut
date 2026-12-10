@@ -696,7 +696,9 @@ class Scan:
             self.say(f"  {n} of {len(flags)}: {f['kind']} {fc.stamp(f['start'])}  {', '.join(f['reasons'])}",
                      progress=n / len(flags))
         out = fc.results_path(self.movie)
-        data = {"movie": str(self.movie.resolve()), "srt": str(srt.resolve()) if srt else None,
+        # (absolute, not resolve: resolve turns a mapped drive like Z:\ into \\server\share, and the Plex libraries
+        # in the settings would no longer contain the movie)
+        data = {"movie": str(self.movie.absolute()), "srt": str(srt.absolute()) if srt else None,
                 "frames_dir": str(self.frames), "frame_step": STEP, "duration": info["duration"],
                 "video": info, "srt_timing": timing or None, "flag_options": options, "cast": dialogue.get("cast") or cast,
                 "dialogue_dropped": dialogue.get("dropped") or [], "scanned": time.strftime("%Y-%m-%d %H:%M"),

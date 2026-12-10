@@ -409,11 +409,17 @@ def inside(path, root):
     if not root:
         return False
     p, r = _key(path), _key(root)
+    if p == r or p.startswith(r + os.sep):
+        return True
+    p, r = _key(os.path.realpath(path)), _key(os.path.realpath(root))  # one written as Z:\..., the other \\server\...
     return p == r or p.startswith(r + os.sep)
 
 
 def _parts(path, root):
-    return list(Path(os.path.relpath(os.path.abspath(str(path)), os.path.abspath(str(root)))).parts) \
+    path, root = str(path), str(root)
+    if os.path.splitdrive(_key(path))[0] != os.path.splitdrive(_key(root))[0]:   # Z:\... against \\server\share\...
+        path, root = os.path.realpath(path), os.path.realpath(root)
+    return list(Path(os.path.relpath(os.path.abspath(path), os.path.abspath(root))).parts) \
         if _key(path) != _key(root) else []
 
 
