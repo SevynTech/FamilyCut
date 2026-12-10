@@ -133,7 +133,7 @@ def dialogue_prompt(cast):
             '"<a few words>"}]}. If nothing fits, answer {"flags": []}.')
 
 
-DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 2")     # kept in dialogue.json: changed categories are read again
+DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 3")     # kept in dialogue.json: changed categories are read again
 
 
 def first_flagged(a):
@@ -606,7 +606,7 @@ class Scan:
             self.check_stop()
             kind = flags[idx][0]
             ok, why = (self.check_same_sex if kind == "same-sex" else self.check_gay_talk)(gemma, cues, idx, cast)
-            if not ok and kind == "same-sex":      # not a same-sex couple, but maybe still talk about being gay
+            if not ok and kind == "same-sex" and why.endswith("unclear"):    # maybe still talk about being gay
                 ok2, why2 = self.check_gay_talk(gemma, cues, idx, cast)
                 if ok2:
                     ok, why, kind = ok2, why2, "gay talk"
@@ -660,7 +660,8 @@ class Scan:
         system = ("You check one movie subtitle line, marked >>, for a parent. Does the marked line itself talk about "
                   "being gay, lesbian, bisexual or homosexual - someone saying they or another person is, or is "
                   "attracted to their own sex, coming out, gay rights or pride, or a slur for gay people? 'Gay' "
-                  "meaning happy or bright does not count, and neither does a line that only follows such talk "
+                  "meaning happy or bright does not count, nor does a man and a woman as a couple (her boyfriend, his "
+                  "wife), nor a line that only follows such talk "
                   "without saying it. Answer with JSON only: {\"gay_talk\": true/false, \"about\": \"<who or "
                   "what, a few words>\"}")
         a = gemma.ask(lines, 200, system)
