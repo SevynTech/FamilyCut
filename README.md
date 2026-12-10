@@ -71,6 +71,10 @@ kiss" to let ordinary movie kisses through while still pointing out the passiona
 | Sexual talk, whoever it is about | on |
 | Provocative dancing or posing, even by one person | on |
 
+Sexual talk includes a line that only says or hints that two people slept together, in plain words or slang ("I
+slept with her", "screwing her", "got laid"), and innuendo. A line whose words clearly mean something else ("don't
+screw this up", "a bang-up job") is left out.
+
 For a line of dialogue you choose to cut it, mute a word, replace a word with another one, or leave it in. Love,
 dating, marriage and ordinary swearing are not flagged as dialogue; the swearing is ProfMute's job.
 
@@ -158,6 +162,10 @@ language: a word swap chosen afterwards is not in ProfMute's check, and that mov
 choices and its language check are deleted, and it shows as "Not scanned" again, so it is out of "To review". The
 movie itself and any edition already made are not touched.
 
+**Movies you mean to scan:** pick them and press **Mark as planned**. Their status reads "Planned" and **Show**
+"Planned" lists them, so you can come back to them; that is all it does. The button reads **Not planned** when
+everything picked is planned already, to take the mark off. A planned movie loses the mark once it is scanned.
+
 ## Where the editions go
 
 You choose. In **Settings > Plex**, set a **Movie editions** and a **TV editions** folder (a "Clean Movies" and a
@@ -198,7 +206,10 @@ so making it again needs no new scan.
 - The picture is encoded again (on the CPU by default: about the original's size; or on the graphics card, about
   twice as fast and twice as big, in Settings). HDR movies stay HDR.
 - The sound fades out and back in at every cut, and stays exactly in step with the picture.
-- Subtitles are moved to match the cuts; lines inside a cut are dropped.
+- Subtitles are moved to match the cuts; lines inside a cut are dropped. A line partly inside a cut stays, shown at
+  the join for the time it has left, when at least 35% of it is left; with less, it is dropped. A line you flagged
+  and chose to cut the scene for is always dropped once its cut reaches it, so its words are never read after the
+  cut. The edition's log lists every line left out, and why.
 
 ## Plex server
 

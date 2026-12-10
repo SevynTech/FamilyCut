@@ -22,6 +22,8 @@ The first release.
   and shows each transcript, and each movie is done in FamilyCut as soon as its transcript is checked. When you cut
   nothing but cleaned the language, a ProfMute Edition is made instead of a FamilyCut Edition.
 - **FamilyCut Editions** as Plex editions, with subtitles that follow the cuts; HDR stays HDR; CPU or graphics card.
+  A subtitle line partly inside a cut stays at the join when at least 35% of it is left; the line a scene was cut
+  for never stays.
 - **What to flag** (Settings): sex scenes and nudity always; everything else is a choice, and every choice about
   couples is the same for a man and a woman as for two men or two women (any kiss, or only a passionate or long
   one). Also: dialogue about a same-sex relationship or sexual orientation, sexual talk whoever it is about, and
@@ -35,6 +37,8 @@ The first release.
   set in ProfMute are used to start with.
 - **Forget the scan** on the start screen, for a movie you don't want an edition of: its flags, choices and
   language check are deleted and it shows as not scanned again. The movie and its editions are not touched.
+- **Mark as planned** on the start screen: a note for yourself on movies you mean to scan; **Show** "Planned" lists
+  them. It does nothing else, and the mark goes once the movie is scanned.
 - **Deleted editions are noticed**: the list looks for editions again when you switch back to it or press F5.
 - **Plex**: tells your Plex server about each new edition (address and token in Settings).
 - **SubSync comes with FamilyCut**: before a scan reads the subtitles, SubSync puts the subtitle file in step with

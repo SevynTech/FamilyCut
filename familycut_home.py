@@ -30,9 +30,11 @@ import notify  # notifications on your phone through ntfy (shared with ProfMute)
 
 DARK = gui.DARK
 SHOW_ALL = "All movies"
+PLANNED = "Planned"             # a movie not scanned yet that you mark as one you mean to scan (Mark as planned)
 SHOW_ONLY = {                   # the "Show" box: which movies the list shows, by a row's values
     SHOW_ALL: None,
-    "Not scanned": lambda v: v.get("status", "").startswith("Not scanned"),
+    "Not scanned": lambda v: v.get("status", "").startswith("Not scanned") or v.get("status") == PLANNED,
+    "Planned": lambda v: v.get("status") == PLANNED,
     "To review": lambda v: "to review" in v.get("status", ""),
     "Ready to make": lambda v: v.get("status", "").startswith(("Reviewed", "Nothing flagged")),
     "Has a FamilyCut Edition": lambda v: bool(v.get("ed_own")) and v.get("ed_own") != "...",
@@ -107,6 +109,7 @@ def status_of(results):
 class Home(tk.Tk):
     def __init__(self):
         super().__init__()
+        self.planned = {os.path.normcase(p) for p in fc.load_settings().get("planned") or [] if isinstance(p, str)}
         self.title("FamilyCut")
         self.geometry("1360x800")
         self.minsize(1100, 600)
@@ -167,17 +170,20 @@ class Home(tk.Tk):
         row2 = ttk.Frame(acts)
         self.make_btn = ttk.Button(row2, text="Make the FamilyCut Edition", command=self.queue_makes)
         self.forget_btn = ttk.Button(row2, text="Forget the scan...", command=self.forget_scans)
+        self.plan_btn = ttk.Button(row2, text="Mark as planned", command=self.toggle_planned)
         for i, b in enumerate((self.scan_btn, self.review_btn, self.lang_btn)):
             b.grid(row=0, column=i, sticky="w", padx=(0, 6))
         row2.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.make_btn.pack(side="left", padx=(0, 6))
         self.forget_btn.pack(side="left")
+        self.plan_btn.pack(side="left", padx=(6, 0))
         ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left", text=(
             "Scan: the AI looks at the movie and reads its subtitles (30-60 minutes for a two-hour movie, on "
             "the graphics card). Review: decide what happens to each flagged scene, and pick any words to say "
             "instead. Clean the language: ProfMute listens to the picked movies, asks its questions together and "
             "shows each transcript. Make: the FamilyCut Edition, with your cuts and the clean language. Forget the "
-            "scan: for a movie you do not want a FamilyCut Edition of, back to Not scanned.")).pack(
+            "scan: for a movie you do not want a FamilyCut Edition of, back to Not scanned. Mark as planned: a "
+            "note for yourself on movies you mean to scan (Show: Planned).")).pack(
             anchor="w", pady=(8, 0))
 
         self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0)
@@ -275,7 +281,54 @@ class Home(tk.Tk):
             results = self.index.get(os.path.normcase(str(path)))
             if not results and fc.results_path(path).exists():      # an older results file next to the movie
                 results = fc.results_path(path)
-        return status_of(results) if results else {"status": "Not scanned"}
+        if results:
+            return status_of(results)
+        key = os.path.normcase(str(path))
+        if key in self.planned or (kind == "movie" and any(os.path.dirname(p) == key for p in self.planned)):
+            return {"status": PLANNED}
+        return {"status": "Not scanned"}
+
+    # ------------------------------------------------------------------ planned (a note for the user, nothing more)
+    def all_planned(self):
+        """Every picked movie not scanned yet is planned already (the button then unmarks them). A picked show or
+        season: no (its episodes are not looked at until the button is pressed)."""
+        items = self.tree.selection()
+        if any(self.view.rows.get(i, {}).get("kind") not in ("movie", "episode", "file") for i in items):
+            return False
+        rows = [self.movie_of(i) for i in items]
+        rows = [m for m in rows if m and self.status("file", m)["status"] in ("Not scanned", PLANNED)]
+        return bool(rows) and all(os.path.normcase(str(m)) in self.planned for m in rows)
+
+    def toggle_planned(self):
+        """Mark the picked movies that are not scanned as planned, or, when every one already is (the button says Not
+        planned), unmark them. A show or season counts as all its episodes."""
+        picked = [m for _, m in self.selected_movies() if m]
+        todo = [m for m in picked if self.status("file", m)["status"] in ("Not scanned", PLANNED)]
+        if not todo:
+            self.job_note.configure(text="Only a movie that is not scanned yet can be marked as planned.")
+            return
+        keys = {os.path.normcase(str(m)) for m in todo}
+        if self.all_planned():
+            self.planned -= keys
+            note = f"{len(keys)} movie(s) no longer planned."
+        else:
+            self.planned |= keys
+            note = f"{len(keys)} movie(s) marked as planned."
+        self.save_planned()
+        for m in todo:
+            self.view.refresh(m, editions_too=False)
+        self.job_note.configure(text=note)
+        self.selection_changed()
+
+    def unplan(self, movie):
+        """A movie scanned (or its scan forgotten) is no longer just planned."""
+        key = os.path.normcase(str(movie))
+        if key in self.planned:
+            self.planned.discard(key)
+            self.save_planned()
+
+    def save_planned(self):
+        fc.save_settings(planned=sorted(self.planned))
 
     def movie_of(self, item):
         return self.view.movie_of(item)
@@ -293,8 +346,9 @@ class Home(tk.Tk):
             self.picked.configure(text=f"{len(items)} picked")
         one = len(items) == 1 and self.view.rows.get(items[0], {}).get("kind") in ("movie", "episode", "file")
         self.review_btn.state(["!disabled"] if one else ["disabled"])
-        for b in (self.scan_btn, self.make_btn, self.forget_btn):
+        for b in (self.scan_btn, self.make_btn, self.forget_btn, self.plan_btn):
             b.state(["!disabled"] if items else ["disabled"])
+        self.plan_btn.configure(text="Not planned" if items and self.all_planned() else "Mark as planned")
         self.lang_btn.state(["!disabled"] if items and not self.language else ["disabled"])
 
     def refresh(self, movie, made=False):
@@ -536,6 +590,7 @@ class Home(tk.Tk):
                         r.unlink()                         # an older results file next to the movie
                         shutil.rmtree(fc.movie_dir(m), ignore_errors=True)
                 forgot.append(m)
+                self.unplan(m)
             except OSError as e:
                 failed.append(f"{m.stem}: {e}")
         self.index = results_index()
@@ -627,6 +682,8 @@ class Home(tk.Tk):
         if state == "failed":
             self.job_note.configure(text=f"{job['movie'].stem}: failed.\n{job.get('last', '')}\n(see the log folder)")
         self.log({"done": "Done.", "stopped": "Stopped.", "failed": "Failed (the whole log is in the log folder)."}[state])
+        if job["kind"] == "scan" and state == "done":
+            self.unplan(job["movie"])
         self.refresh(job["movie"], made=job["kind"] == "make" and state == "done")
         self.batch[(job["kind"], state)] += 1
         self.tell_job(job, state)

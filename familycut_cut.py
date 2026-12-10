@@ -170,16 +170,45 @@ def new_time(t, cuts, start):
     return t - start - sum(min(max(t - c["a"], 0.0), c["b"] - c["a"]) for c in cuts)
 
 
-def cut_subtitles(cues, cuts, start, end):
-    """-> (SRT text on the cut copy's time, lines dropped because they were inside a cut)."""
+KEEP_PART = 0.35              # a subtitle line partly inside a cut stays when at least this much of it is left
+
+
+def overlap(a, b, c, d):
+    return max(0.0, min(b, d) - max(a, c))
+
+
+def cut_for_lines(data):
+    """The dialogue flags whose scene is cut: [(line start, line end, cut start, cut end)]."""
+    out = []
+    for f in data["flags"]:
+        d = data["decisions"].get(str(f["id"])) or {}
+        if f["kind"] == "dialogue" and d.get("action") == "cut":
+            a, b = d.get("cut") or f["cut"]
+            out.append((f["start"], f["end"], a, b))
+    return out
+
+
+def cut_subtitles(cues, cuts, start, end, cut_for=()):
+    """-> (SRT text on the cut copy's time, [(time, line, why left out)]). A line partly inside a cut stays at the
+    join, for the time it has left, when at least KEEP_PART of it is left; a flagged line whose scene is cut
+    (cut_for, see cut_for_lines) goes whenever its cut reaches it, so its words are never read after the cut."""
     out, dropped = [], []
     for s, e, text in cues:
         if e <= start or s >= end:
             continue
+        removed = sum(overlap(s, e, c["a"], c["b"]) for c in cuts)
+        if removed > 0:
+            if any(overlap(s, e, fs, fe) >= 0.5 * (e - s) and overlap(s, e, a, b) > 0 for fs, fe, a, b in cut_for):
+                dropped.append((s, text, "the line the scene was cut for"))
+                continue
+            if e - s > 0 and 1 - removed / (e - s) < KEEP_PART:
+                dropped.append((s, text, "inside a cut" if removed >= (e - s) - 1e-6 else
+                                f"only {max(0.0, 1 - removed / (e - s)):.0%} of it left after the cut"))
+                continue
         ns, ne = new_time(max(s, start), cuts, start), new_time(min(e, end), cuts, start)
         if ne - ns < 0.2:                                         # all (or nearly all) of it was cut
-            if any(c["a"] < e and s < c["b"] for c in cuts):
-                dropped.append((s, text))
+            if removed > 0:
+                dropped.append((s, text, "inside a cut"))
             continue
         out.append((ns, ne, text))
 
@@ -351,16 +380,16 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
     # subtitles (ProfMute's clean ones when it cleaned the sound), on the cut copy's time
     srt_text, dropped = None, []
     if cues:
-        srt_text, dropped = cut_subtitles([l for l in cues if l[2].strip()], cuts, start, end)
+        srt_text, dropped = cut_subtitles([l for l in cues if l[2].strip()], cuts, start, end, cut_for_lines(data))
         out_srt.write_text(srt_text, encoding="utf-8")
     vdur, adur = check(out)
     say(f"Done in {(time.time() - t0) / 60:.1f} min: {out}")
     say(f"  {out.stat().st_size / 1e9:.2f} GB; picture {vdur:.3f} s, sound {adur:.3f} s (expected {kept:.3f} s)")
     say("  sound: " + ("cleaned by ProfMute" if sound != movie else "the movie's own"))
     if srt_text is not None:
-        say(f"  subtitles: {out_srt.name}" + (f" ({len(dropped)} line(s) inside cuts left out)" if dropped else ""))
-        for s, text in dropped:
-            say(f"    {fc.stamp(s)}  {text}")
+        say(f"  subtitles: {out_srt.name}" + (f" ({len(dropped)} line(s) at cuts left out)" if dropped else ""))
+        for s, text, why in dropped:
+            say(f"    {fc.stamp(s)}  {' '.join(text.split())}  ({why})")
     data.setdefault("made", []).append({"file": str(out), "when": time.strftime("%Y-%m-%d %H:%M"),
                                         "cuts": [[c["a"], c["b"]] for c in cuts], "part": part, "encoder": encoder,
                                         "language": ({k: lang.get(k) for k in ("when", "spots", "said", "speak")}
