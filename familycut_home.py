@@ -182,7 +182,7 @@ class Home(tk.Tk):
         for b in (self.scan_btn, self.review_btn, self.make_btn):
             b.pack(side="left", padx=(0, 6))
         ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left", text=(
-            "Scan: the AI looks at the movie and reads its subtitles (about 30-40 minutes for a two-hour movie, on "
+            "Scan: the AI looks at the movie and reads its subtitles (30-60 minutes for a two-hour movie, on "
             "the graphics card). Review: decide what happens to each flagged scene, and clean the language with "
             "ProfMute. Make: the family copy, with your cuts.")).pack(anchor="w", pady=(8, 0))
 

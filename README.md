@@ -63,10 +63,10 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
 1. **Settings**: tell FamilyCut where your Plex movie and TV libraries are, and where the family copies should go
    (a "Clean Movies" library, for example). Optionally give your Plex server's address and token: then Plex is
    told about each new family copy at once.
-2. **Scan**: pick one movie or many (Ctrl or Shift) and press Scan. Scans run one after another in the queue, about
-   30-40 minutes for a two-hour movie. Tick "Shut down the PC when the queue is done" to scan overnight. To scan a
-   whole library, set **Show** to "Not scanned", press Ctrl+A and Scan. In TV shows, picking a show or a season
-   picks all its episodes.
+2. **Scan**: pick one movie or many (Ctrl or Shift) and press Scan. Scans run one after another in the queue: 30-60
+   minutes for a two-hour movie (longer when much of it needs a closer look). Tick "Shut down the PC when the
+   queue is done" to scan overnight. To scan a whole library, set **Show** to "Not scanned", press Ctrl+A and Scan.
+   In TV shows, picking a show or a season picks all its episodes.
 3. **Review**: double-click a scanned movie. For each flagged scene choose **Cut the scene**, **Replace a word**,
    **Mute a word** or **Leave it in**. Adjust where the cut starts and ends (it snaps to shot changes, where cuts look
    cleanest), choose how long the sound fades, and preview the cut.
