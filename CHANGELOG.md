@@ -21,5 +21,7 @@ The first release.
   couples is the same for a man and a woman as for two men or two women (any kiss, or only a passionate or long
   one). Also: dialogue about a same-sex relationship or sexual orientation, sexual talk whoever it is about, and
   provocative dancing or posing. All of them are on to start with.
+- **Remembers its windows**: the start screen opens where you left it, at the size you left it (or maximized); the
+  review window likewise.
 - **Deleted editions are noticed**: the list looks for editions again when you switch back to it or press F5.
 - **Plex**: tells your Plex server about each new edition (address and token in Settings).

@@ -107,7 +107,7 @@ class Review(tk.Tk):
         self.word_pick = None            # (first, last) word numbers while choosing words
         self.title(f"FamilyCut - {Path(self.movie).stem}")
         self.geometry("1400x800")
-        self.state("zoomed")
+        fc.restore_window(self, "review_window", zoomed=True)   # maximized, until you choose otherwise
         self.configure(bg=DARK["bg"])
         for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):   # (not option_add("*Font"):
             tkfont.nametofont(name).configure(family="Segoe UI", size=10)            #  that beats the label styles)
@@ -765,6 +765,7 @@ class Review(tk.Tk):
         if self.player:
             self.player.close()
         self.save()
+        fc.remember_window(self, "review_window")
         self.destroy()
 
 

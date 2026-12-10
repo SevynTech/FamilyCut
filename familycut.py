@@ -326,6 +326,52 @@ def save_settings(**changes):
     SETTINGS.write_text(json.dumps({**load_settings(), **changes}, indent=1), encoding="utf-8")
 
 
+def fits_screen(widget, geometry):
+    """A remembered window size and place ("WxH+X+Y") is still on the screens there are now (one may be unplugged)."""
+    m = re.fullmatch(r"(\d+)x(\d+)([+-]+\d+)([+-]+\d+)", geometry or "")
+    if not m:
+        return False
+    w, h, x, y = (int(v.replace("+", "")) for v in m.groups())
+    try:   # all monitors together
+        import ctypes
+        metric = ctypes.windll.user32.GetSystemMetrics
+        left, top, width, height = metric(76), metric(77), metric(78), metric(79)
+    except Exception:
+        left, top, width, height = 0, 0, widget.winfo_screenwidth(), widget.winfo_screenheight()
+    return (w <= width and h <= height and left - 20 <= x and x + 100 <= left + width
+            and top - 20 <= y and y + 50 <= top + height)
+
+
+def restore_window(win, key, zoomed=False):
+    """A window's size, place and maximized state from the last time (settings key), if it still fits the screens;
+    zoomed: maximized the first time."""
+    saved = load_settings().get(key)
+    saved = saved if isinstance(saved, dict) else {}
+    if fits_screen(win, saved.get("geometry")):
+        win.geometry(saved["geometry"])
+    if saved.get("zoomed", zoomed):
+        win.state("zoomed")
+
+
+def remember_window(win, key):
+    """Kept for restore_window. Maximized: the size it had before is kept for when it is restored down."""
+    try:
+        state = win.state()
+    except Exception:
+        return
+    if state == "iconic":     # minimized: its size and place say nothing
+        return
+    saved = load_settings().get(key)
+    saved = dict(saved) if isinstance(saved, dict) else {}
+    saved["zoomed"] = state == "zoomed"
+    if state == "normal":
+        saved["geometry"] = win.geometry()
+    try:
+        save_settings(**{key: saved})
+    except OSError:
+        pass
+
+
 def _libraries_in(data):
     saved = data.get("libraries") if isinstance(data, dict) else None
     saved = saved if isinstance(saved, dict) else {}

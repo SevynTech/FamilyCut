@@ -106,6 +106,7 @@ class Home(tk.Tk):
         self.title("FamilyCut")
         self.geometry("1360x800")
         self.minsize(1100, 600)
+        fc.restore_window(self, "home_window")       # where it was and how big, last time
         self.configure(bg=DARK["bg"])
         for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
             tkfont.nametofont(name).configure(family="Segoe UI", size=10)
@@ -422,6 +423,7 @@ class Home(tk.Tk):
         if running:
             subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
                            creationflags=fc.NO_WINDOW)
+        fc.remember_window(self, "home_window")
         self.destroy()
 
 
