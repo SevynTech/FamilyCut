@@ -939,6 +939,16 @@ def edit_settings(root, on_saved=None):
         "These choices are used the next time a movie is scanned. A movie already scanned keeps what it found; "
         "scan it again to use new choices. That is quick: what the AI saw and read is kept, and your choices "
         "for scenes still flagged are kept too.")).grid(row=10, column=0, sticky="w", pady=(18, 0))
+    have_subsync = fc.find_subsync() is not None
+    subsync_var = tk.BooleanVar(value=bool(fc.load_settings().get("subsync", True)) and have_subsync)
+    ttk.Checkbutton(flag_tab, variable=subsync_var, text="Put the subtitles in step with the movie first (SubSync)",
+                    state="normal" if have_subsync else "disabled").grid(row=11, column=0, sticky="w", pady=(18, 0))
+    ttk.Label(flag_tab, style="Muted.TLabel", wraplength=620, justify="left", text=(
+        "Subtitles that are late, early or made for another cut of the movie put the dialogue flags in the wrong "
+        "places. SubSync fixes the subtitle file next to the movie before the scan reads it: about a minute, or a "
+        "few more when it has to listen with Whisper. Whether the original is kept is set in SubSync." if have_subsync
+        else "SubSync was not found. It comes with FamilyCut: run FamilyCut's installer again to put it back.")).grid(
+        row=12, column=0, sticky="w", padx=(26, 0), pady=(2, 0))
 
     R = 4                     # the rows below start here
     ttk.Label(box, text="Plex libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
@@ -1012,6 +1022,7 @@ def edit_settings(root, on_saved=None):
                 return messagebox.showerror("FamilyCut", "An editions library cannot be inside its original library "
                                             "(or the other way round).", parent=win)
         fc.save_settings(libraries=new, encoder=encoder.get(), flag={k: v.get() for k, v in flag_vars.items()},
+                         **({"subsync": subsync_var.get()} if have_subsync else {}),
                          plex={"url": url, "token": token} if url else {},
                          # no topic and none saved before: nothing saved, so ProfMute's are still used if set later
                          **({"ntfy": alerts_now} if alerts_now["topic"] or "ntfy" in fc.load_settings() else {}))

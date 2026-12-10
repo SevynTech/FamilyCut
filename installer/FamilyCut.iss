@@ -1,5 +1,6 @@
 ; FamilyCut installer (Inno Setup 6). Built by build_dist.py from the files in dist\FamilyCut:
-;   ISCC /DAppVersion=<version> /DProfMuteVersion=<version> /DProfMuteSetup=<path> installer\FamilyCut.iss
+;   ISCC /DAppVersion=<version> /DProfMuteVersion=<version> /DProfMuteSetup=<path>
+;        /DSubSyncVersion=<version> /DSubSyncSetup=<path> installer\FamilyCut.iss
 ;
 ; It installs for the current user only, without administrator rights, because FamilyCut writes next to its own
 ; exe: the Python environment, the scan results, the logs and the settings.
@@ -7,6 +8,8 @@
 ; ProfMute (which cleans the language) comes with it: its own installer is inside this one and runs silently when
 ; ProfMute is missing or older than the version inside. It stays a program of its own, with its own Start menu
 ; entry. When FamilyCut installed it, FamilyCut's uninstaller offers to remove it too (unticked).
+; SubSync (which puts the subtitles in step before a scan) comes the same way. ProfMute's installer carries it too, so
+; it is only installed here when ProfMute's did not just do it.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -16,6 +19,12 @@
 #endif
 #ifndef ProfMuteSetup
   #define ProfMuteSetup "..\..\ProfMute\dist\ProfMute-Setup-" + ProfMuteVersion + ".exe"
+#endif
+#ifndef SubSyncVersion
+  #define SubSyncVersion "0.0.0"
+#endif
+#ifndef SubSyncSetup
+  #define SubSyncSetup "..\..\SubSync\dist\SubSync-Setup-" + SubSyncVersion + ".exe"
 #endif
 
 [Setup]
@@ -43,7 +52,7 @@ VersionInfoVersion={#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-; Python and the libraries downloaded at the end (FamilyCut's own; ProfMute's are counted by its installer)
+; Python and the libraries downloaded at the end (FamilyCut's own; ProfMute's and SubSync's are counted by theirs)
 ExtraDiskSpaceRequired=300000000
 
 [Tasks]
@@ -53,6 +62,7 @@ Name: "profmuteicon"; Description: "Create a desktop shortcut for &ProfMute too 
 [Files]
 Source: "..\dist\FamilyCut\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Source: "{#ProfMuteSetup}"; DestDir: "{tmp}"; DestName: "ProfMute-Setup.exe"; Flags: deleteafterinstall; Check: ProfMuteNeeded
+Source: "{#SubSyncSetup}"; DestDir: "{tmp}"; DestName: "SubSync-Setup.exe"; Flags: deleteafterinstall; Check: SubSyncNeeded
 
 [Icons]
 Name: "{autoprograms}\FamilyCut"; Filename: "{app}\FamilyCut.exe"; WorkingDir: "{app}"
@@ -64,6 +74,7 @@ Type: files; Name: "{app}\.venv\familycut-ready"
 
 [Run]
 Filename: "{tmp}\ProfMute-Setup.exe"; Parameters: "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART {code:ProfMuteTasks}"; StatusMsg: "Installing ProfMute {#ProfMuteVersion}, which cleans the language. It downloads about 4.7 GB of libraries, which takes several minutes..."; Flags: waituntilterminated; Check: ProfMuteNeeded; BeforeInstall: Downloading(True); AfterInstall: ProfMuteInstalled
+Filename: "{tmp}\SubSync-Setup.exe"; Parameters: "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"; StatusMsg: "Installing SubSync {#SubSyncVersion}, which puts subtitles in step with their movie. It downloads about 1.5 GB of libraries, which takes a few minutes..."; Flags: waituntilterminated; Check: SubSyncNeeded; BeforeInstall: Downloading(True); AfterInstall: SubSyncInstalled
 Filename: "{app}\FamilyCut.exe"; Parameters: "--setup"; StatusMsg: "Downloading Python and the libraries FamilyCut uses, about 100 MB..."; Flags: waituntilterminated; BeforeInstall: Downloading(True); AfterInstall: Downloading(False)
 Filename: "{sys}\cmd.exe"; Parameters: "/c winget install --id Gyan.FFmpeg -e --silent --accept-source-agreements --accept-package-agreements"; StatusMsg: "Installing ffmpeg, the free video tool FamilyCut and ProfMute use..."; Flags: waituntilterminated runhidden; Check: FfmpegMissing
 Filename: "{app}\FamilyCut.exe"; Description: "Open FamilyCut now"; Flags: nowait postinstall skipifsilent
@@ -71,15 +82,23 @@ Filename: "{app}\FamilyCut.exe"; Description: "Open FamilyCut now"; Flags: nowai
 [Code]
 const
   ProfMuteKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E1C0B7A-93D4-4F5E-8A27-51B9C2D7E4A3}_is1';
+  SubSyncKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{DC677040-BD60-4974-AA40-88BB3B43C18D}_is1';
   OwnKey = 'Software\SevynTech\FamilyCut';
 
 var
   ProfMuteBefore: String;      // the ProfMute version installed before this installer ran ('' = none)
-  RemoveResults, RemoveProfMute: Boolean;
+  SubSyncBefore: String;       // the same for SubSync
+  RemoveResults, RemoveProfMute, RemoveSubSync: Boolean;
 
 function ProfMuteVersionNow(): String;
 begin
   if not RegQueryStringValue(HKCU, ProfMuteKey, 'DisplayVersion', Result) then
+    Result := '';
+end;
+
+function SubSyncVersionNow(): String;
+begin
+  if not RegQueryStringValue(HKCU, SubSyncKey, 'DisplayVersion', Result) then
     Result := '';
 end;
 
@@ -102,12 +121,22 @@ end;
 function InitializeSetup(): Boolean;
 begin
   ProfMuteBefore := ProfMuteVersionNow();
+  SubSyncBefore := SubSyncVersionNow();
   Result := True;
 end;
 
 function ProfMuteNeeded(): Boolean;
 begin
   Result := (ProfMuteBefore = '') or OlderThan(ProfMuteBefore, '{#ProfMuteVersion}');
+end;
+
+// asked when it is needed, not once at the start: ProfMute's installer, run just before, may have put it in
+function SubSyncNeeded(): Boolean;
+var
+  Now: String;
+begin
+  Now := SubSyncVersionNow();
+  Result := (Now = '') or OlderThan(Now, '{#SubSyncVersion}');
 end;
 
 function ProfMuteTasks(Param: String): String;
@@ -139,19 +168,31 @@ begin
   Downloading(False);
   if (ProfMuteBefore = '') and (ProfMuteVersionNow() <> '') then
     RegWriteStringValue(HKCU, OwnKey, 'InstalledProfMute', '1');
+  if (SubSyncBefore = '') and (SubSyncVersionNow() <> '') then
+    RegWriteStringValue(HKCU, OwnKey, 'InstalledSubSync', '1');
+end;
+
+// SubSync was not on this PC before (FamilyCut's installer, or ProfMute's run by it, put it in): FamilyCut's
+// uninstaller may offer to remove it.
+procedure SubSyncInstalled();
+begin
+  Downloading(False);
+  if (SubSyncBefore = '') and (SubSyncVersionNow() <> '') then
+    RegWriteStringValue(HKCU, OwnKey, 'InstalledSubSync', '1');
 end;
 
 // ---- uninstalling: asked right after Windows' own "Are you sure?", before anything is removed
-function AskUninstallChoices(OfferProfMute: Boolean): Boolean;
+function AskUninstallChoices(OfferProfMute, OfferSubSync: Boolean): Boolean;
 var
   Form: TSetupForm;
-  Intro, Note1, Note2: TNewStaticText;
-  Box1, Box2: TNewCheckBox;
+  Intro, Note1, Note2, Note3: TNewStaticText;
+  Box1, Box2, Box3: TNewCheckBox;
   OkButton: TNewButton;
-  H: Integer;
+  H, Y: Integer;
 begin
   H := 200;
-  if OfferProfMute then H := 280;
+  if OfferProfMute then H := H + 80;
+  if OfferSubSync then H := H + 72;
   Form := CreateCustomForm(ScaleX(480), ScaleY(H), False, True);
   try
     Form.Caption := 'Uninstall FamilyCut';
@@ -188,6 +229,23 @@ begin
       Note2.Caption := 'FamilyCut installed ProfMute, which also works on its own. Leave this unticked to keep '
         + 'using ProfMute. Its word list and settings are kept either way.';
     end;
+    Y := 134;
+    if OfferProfMute then Y := 214;
+    Box3 := TNewCheckBox.Create(Form);
+    if OfferSubSync then
+    begin
+      Box3.Parent := Form;
+      Box3.SetBounds(ScaleX(16), ScaleY(Y), Form.ClientWidth - ScaleX(32), ScaleY(20));
+      Box3.Caption := 'Also remove SubSync';
+      Box3.Checked := False;
+      Note3 := TNewStaticText.Create(Form);
+      Note3.Parent := Form;
+      Note3.AutoSize := False;
+      Note3.WordWrap := True;
+      Note3.SetBounds(ScaleX(34), ScaleY(Y + 22), Form.ClientWidth - ScaleX(50), ScaleY(44));
+      Note3.Caption := 'FamilyCut installed SubSync, which also works on its own (ProfMute uses it too). Leave '
+        + 'this unticked to keep using it.';
+    end;
     OkButton := TNewButton.Create(Form);
     OkButton.Parent := Form;
     OkButton.Caption := 'Continue';
@@ -199,6 +257,7 @@ begin
     Form.ShowModal();
     RemoveResults := Box1.Checked;
     RemoveProfMute := OfferProfMute and Box2.Checked;
+    RemoveSubSync := OfferSubSync and Box3.Checked;
     Result := True;
   finally
     Form.Free();
@@ -214,9 +273,12 @@ begin
   begin
     RemoveResults := False;
     RemoveProfMute := False;
+    RemoveSubSync := False;
     if not UninstallSilent then
       AskUninstallChoices(RegQueryStringValue(HKCU, OwnKey, 'InstalledProfMute', Mark) and (Mark = '1')
-                          and (ProfMuteVersionNow() <> ''));
+                          and (ProfMuteVersionNow() <> ''),
+                          RegQueryStringValue(HKCU, OwnKey, 'InstalledSubSync', Mark) and (Mark = '1')
+                          and (SubSyncVersionNow() <> ''));
   end;
   if CurUninstallStep <> usPostUninstall then
     Exit;
@@ -224,7 +286,9 @@ begin
     DelTree(ExpandConstant('{app}'), True, True, True);
   if RemoveProfMute and RegQueryStringValue(HKCU, ProfMuteKey, 'UninstallString', Uninstaller) then
     Exec(RemoveQuotes(Uninstaller), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  if RemoveProfMute or (ProfMuteVersionNow() = '') then
+  if RemoveSubSync and RegQueryStringValue(HKCU, SubSyncKey, 'UninstallString', Uninstaller) then
+    Exec(RemoveQuotes(Uninstaller), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if (RemoveProfMute or (ProfMuteVersionNow() = '')) and (RemoveSubSync or (SubSyncVersionNow() = '')) then
     RegDeleteKeyIncludingSubkeys(HKCU, OwnKey);
 end;
 

@@ -33,6 +33,24 @@ language, so FamilyCut has ProfMute make a **ProfMute Edition** instead of a Fam
 because the picture is copied as it is instead of being encoded again (minutes instead of a long encode). With
 nothing cut and the language not cleaned, there is nothing to make, and FamilyCut says so.
 
+## Another sister: SubSync
+
+The dialogue flags are only as good as the subtitles' timing. Subtitles that are a few seconds early or late, or made
+for another cut of the movie (an extended edition, a director's cut, where whole scenes come and go), put the flags
+in the wrong places, or on lines the movie does not even have. [SubSync](https://github.com/SevynTech/SubSync)
+fixes that: it comes with FamilyCut and is also a program on its own.
+
+Before a scan reads the subtitles, SubSync puts the subtitle file next to the movie in step: about a minute, or a few
+more when it has to listen with Whisper (subtitles from another cut). The scan's messages say what it did. **Put the
+subtitles in step with the movie first (SubSync)** in **Settings > What to flag** turns it off; it is on to start
+with. SubSync changes the subtitle file itself; whether it keeps the original as `Movie.en.srt.original` is set in
+SubSync's own window (off to start with).
+
+FamilyCut keeps its own copy of the subtitles each scan read, in its work folder, and the review screen and the
+FamilyCut Edition use that copy. So when a movie's subtitle file changes after its scan (SubSync fixed it, or you
+downloaded a better one), the flags you are reviewing stay on the lines they were found on. Scan the movie again to
+use the new file; your choices for scenes still flagged are kept.
+
 ## What it points out
 
 Sex scenes and nudity are always pointed out. Everything else is a choice in **Settings > What to flag**, and every
@@ -93,6 +111,7 @@ Download `FamilyCut-Setup-<version>.exe` from the [releases](https://github.com/
 run it. It installs for your Windows user only (no administrator rights needed), and it also:
 - installs ProfMute (or updates it if yours is too old). ProfMute stays a program on its own, with its own Start
   menu entry, which you can use by itself too
+- installs SubSync the same way (about 1.5 GB of libraries)
 - installs ffmpeg with winget, if it is not on your PC yet
 
 The AI models are downloaded only when they are first needed: about 7 GB the first time you scan a movie (shared
@@ -222,7 +241,7 @@ or use your own server. The settings, password included, are kept only in Family
 
 Your scans, choices and settings are kept unless you tick "Also remove my scans, choices and settings". If
 FamilyCut installed ProfMute, you can tick "Also remove ProfMute" (it is unticked, because ProfMute also works on its
-own). Your FamilyCut Editions and ProfMute Editions are never removed.
+own); "Also remove SubSync" likewise. Your FamilyCut Editions and ProfMute Editions are never removed.
 
 ## License
 

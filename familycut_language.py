@@ -86,7 +86,7 @@ def movie_request(data):
     for old in (result, out, work / "clean-sound.en.srt"):
         old.unlink(missing_ok=True)
     seed, _ = seeds(data)
-    return {"movie": str(movie), "srt": data.get("srt") or "", "title": movie.name,
+    return {"movie": str(movie), "srt": str(fc.scanned_srt(data) or ""), "title": movie.name,
             "review": str(work / "language-review.json"), "out": str(out),
             "out_srt": str(work / "clean-sound.en.srt"), "seed": seed, "result": str(result)}
 

@@ -153,7 +153,37 @@ def fix_cues(cues, timing):
 
 def cues_of(data):
     """A movie's subtitle lines, on the movie's own time (results made before the timing was measured: as they are)."""
-    return fix_cues(read_srt(data.get("srt")), data.get("srt_timing"))
+    return fix_cues(read_srt(scanned_srt(data)), data.get("srt_timing"))
+
+
+SCANNED_SRT = "subtitles.en.srt"
+
+
+def scanned_srt(data):
+    """The subtitles the scan read: FamilyCut's own copy in the movie's work folder, as the flags point at its lines
+    and the file next to the movie can change later (SubSync puts it in sync, a better one is downloaded). Results
+    from before the copy was kept: the file itself. None when the scan had no subtitles."""
+    if not data.get("srt"):
+        return None
+    own = movie_dir(data["movie"]) / SCANNED_SRT
+    return own if own.is_file() else Path(data["srt"])
+
+
+def keep_scanned_subtitles(data):
+    """Results from before FamilyCut kept its own copy of the subtitles: copy the file next to the movie now, while
+    it is still the one that was scanned. -> True when a copy was made."""
+    srt = data.get("srt")
+    if not srt or not data.get("movie"):
+        return False
+    own = movie_dir(data["movie"]) / SCANNED_SRT
+    if own.is_file() or not os.path.isfile(srt):
+        return False
+    try:
+        own.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(srt, own)
+    except OSError:
+        return False
+    return True
 
 
 def duration(movie):
@@ -267,6 +297,19 @@ def find_profmute():
     places = profmute_places()
     good = [d for d in places if profmute_version(d) >= PROFMUTE_MIN]
     return (good or places or [None])[0]
+
+
+def find_subsync():
+    """SubSync (it puts subtitles in step with their movie; it comes with FamilyCut): (its Python, subsync.py), from
+    SUBSYNC_DIR, where its installer puts it, or its project folder (development). None when it is not there."""
+    for d in (os.environ.get("SUBSYNC_DIR"), Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "SubSync",
+              r"C:\Projects\SubSync"):
+        if not d or not (Path(d) / "subsync.py").exists():
+            continue
+        for py in (Path(d) / ".venv" / "Scripts" / "python.exe", Path(d) / ".venv" / "bin" / "python"):
+            if py.exists():
+                return py, Path(d) / "subsync.py"
+    return None
 
 
 def profmute_problem():

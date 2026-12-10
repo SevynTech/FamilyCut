@@ -256,6 +256,10 @@ class Home(tk.Tk):
         for results in self.index.values():       # ProfMute's answers that came while FamilyCut was closed
             if not self.in_language(results) and str(results) not in self.reviews:
                 fl.take_pending(results)
+            try:                                  # scans from before FamilyCut kept its own copy of the subtitles
+                fc.keep_scanned_subtitles(fc.load(results))
+            except (OSError, ValueError):
+                pass
         self.view.load()
 
     def view_note(self, kind, text):

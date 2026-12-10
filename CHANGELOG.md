@@ -37,3 +37,7 @@ The first release.
   language check are deleted and it shows as not scanned again. The movie and its editions are not touched.
 - **Deleted editions are noticed**: the list looks for editions again when you switch back to it or press F5.
 - **Plex**: tells your Plex server about each new edition (address and token in Settings).
+- **SubSync comes with FamilyCut**: before a scan reads the subtitles, SubSync puts the subtitle file in step with
+  the movie (early, late, or made for another cut of it), so the dialogue flags land on the right moments.
+  **Settings > What to flag**, on to start with. FamilyCut keeps its own copy of the subtitles each scan read, so a
+  subtitle file changed after the scan never moves its flags.

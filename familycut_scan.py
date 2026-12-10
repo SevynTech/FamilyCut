@@ -3,6 +3,7 @@
 Nothing is cut here and nothing leaves this PC: a local AI (Gemma 4 12B with its vision part, run by llama.cpp on
 the graphics card) looks and reads, and every flag is only a suggestion for the review screen.
 
+  0. The subtitles next to the movie are put in step with it by SubSync first, when it is there (Settings).
   1. Pictures: one frame every STEP seconds (tone-mapped first when the movie is HDR).
   2. A broad first look at every picture (kiss, romance, nudity, provocative dancing or posing, who is in it).
   3. A strict second look at the candidates, each with the pictures just before and after it.
@@ -448,7 +449,11 @@ class Scan:
             raise RuntimeError(f"{self.movie.name} could not be read as a movie.")
         self.say(f"Scanning {self.movie.name} ({fc.stamp(info['duration'])}"
                  + (", HDR" if info["hdr"] else "") + ")")
-        srt = find_subtitles(self.movie) or embedded_subtitles(self.movie, self.dir / "subtitles.en.srt")
+        srt = find_subtitles(self.movie)
+        if srt and fc.load_settings().get("subsync", True):
+            self.sync_subtitles(srt)
+        srt = srt or embedded_subtitles(self.movie, self.dir / fc.SCANNED_SRT)
+        self.srt_bytes = srt.read_bytes() if srt else None     # the file as read: kept with the results
         self.say(f"  Subtitles: {srt.name}" if srt else
                  "  No English subtitles found: only the pictures are checked, not the dialogue. (Put an .srt file "
                  "next to the movie and scan again to check the dialogue too.)")
@@ -474,6 +479,41 @@ class Scan:
         out = self.write_results(info, srt, timing, closer, dialogue, cast)
         self.say(f"Done in {(time.time() - t0) / 60:.0f} min.")
         return out
+
+    # 0. the subtitles in step (SubSync)
+    def sync_subtitles(self, srt):
+        """SubSync puts the subtitle file in step with this movie (Quick; Thorough, with Whisper on the graphics card,
+        when Quick is not sure), so the dialogue flags land on the right moments. SubSync's own setting decides
+        whether the original is kept. Its trouble never stops the scan: the subtitles are then used as they are."""
+        found = fc.find_subsync()
+        if not found:
+            return
+        self.say("  Putting the subtitles in step with the movie (SubSync)...")
+        py, script = found
+        self.dir.mkdir(parents=True, exist_ok=True)
+        out, log = self.dir / "subsync.json", self.dir / "subsync.log"      # its answer, and all it said
+        out.unlink(missing_ok=True)
+        try:
+            with open(log, "w", encoding="utf-8") as said:
+                proc = subprocess.Popen([str(py), "-u", str(script), str(self.movie), "--srt", str(srt), "--method",
+                                         "auto", "--keep-as-set", "--json", str(out)], cwd=str(script.parent),
+                                        stdout=said, stderr=subprocess.STDOUT, creationflags=fc.NO_WINDOW)
+                while proc.poll() is None:
+                    if self.stop.wait(0.5):
+                        proc.kill()
+                        proc.wait()
+                        raise Stopped()
+        except OSError as e:
+            self.say(f"  SubSync could not be started ({e}); the subtitles are used as they are.")
+            return
+        try:
+            r = json.loads(out.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            r = {"error": f"it stopped with code {proc.returncode}; see {log}"}
+        if r.get("error"):
+            self.say(f"  SubSync could not check them ({r['error']}); they are used as they are.")
+        else:
+            self.say(f"  SubSync: {r['text']}" + (" The file was put in step." if r.get("written") else ""))
 
     # 1. pictures
     def take_pictures(self, info):
@@ -737,6 +777,9 @@ class Scan:
                 "flags": flags, "decisions": {}}
         if out.exists():
             keep_decisions(fc.load(out), data, self.say)
+        own = self.dir / fc.SCANNED_SRT                 # the flags point at the lines of this copy (fc.scanned_srt)
+        if srt and self.srt_bytes is not None and srt.absolute() != own.absolute():
+            own.write_bytes(self.srt_bytes)
         fc.save(out, data)
         self.prune_frames(flags)
         self.say(f"{len(flags)} flag(s) to review.")
