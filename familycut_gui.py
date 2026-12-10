@@ -455,8 +455,8 @@ class Review(tk.Tk):
     # ------------------------------------------------------------------ list
     def describe(self, f):
         if f["kind"] == "visual":
-            return ", ".join(f["reasons"])
-        return f["reasons"][0].split(":")[0] + ": \u201c" + f["text"][:40] + "\u201d"
+            return ", ".join(fc.reason_text(r) for r in f["reasons"])
+        return fc.reason_text(f["reasons"][0]).split(":")[0] + ": \u201c" + f["text"][:40] + "\u201d"
 
     def fill_list(self):
         self.tree.delete(*self.tree.get_children())
@@ -499,7 +499,7 @@ class Review(tk.Tk):
         kind = "seen on screen" if f["kind"] == "visual" else "said"
         self.head.configure(text=f"Scene {n} of {len(self.flags)}  ·  {fc.stamp(f['start'])} - "
                                  f"{fc.stamp(f['end'])}  ·  {kind}")
-        self.why.configure(text="Flagged for: " + "; ".join(f["reasons"]))
+        self.why.configure(text="Flagged for: " + "; ".join(fc.reason_text(r) for r in f["reasons"]))
         self.word_pick = tuple(d["words"]) if d.get("words") else None
         self.action.set(d.get("action") or "")
         self.say.set(d.get("say", ""))
@@ -786,9 +786,9 @@ def edit_settings(root, on_saved=None):
     # what the scan flags (familycut.FLAG_OPTIONS; the rest is always flagged)
     ttk.Label(flag_tab, text="What to flag", style="Head.TLabel").grid(row=0, column=0, sticky="w", pady=(0, 6))
     ttk.Label(flag_tab, wraplength=640, justify="left", text=(
-        "Always flagged: sex scenes, nudity, two men or two women kissing, talk of a same-sex husband, wife, "
-        "boyfriend or girlfriend, and talk about being gay, lesbian or bisexual (you choose to cut, mute or "
-        "replace each line).")).grid(row=1, column=0, sticky="w")
+        "Always flagged: sex scenes, nudity, kissing between two men or two women, and dialogue about a same-sex "
+        "relationship or sexual orientation. A flag is only a question for you: for each one you choose to cut "
+        "it, mute or replace a word, or leave it in.")).grid(row=1, column=0, sticky="w")
     flag_opts = fc.load_flag_options()
     passionate = tk.BooleanVar(value=flag_opts["passionate_kiss"])
     ttk.Checkbutton(flag_tab, variable=passionate, text="Also flag passionate kisses between a man and a woman").grid(

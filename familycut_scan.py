@@ -6,7 +6,7 @@ the graphics card) looks and reads, and every flag is only a suggestion for the 
   1. Pictures: one frame every STEP seconds (tone-mapped first when the movie is HDR).
   2. A broad first look at every picture (kiss, romance, nudity, provocative dancing or posing, who is in it).
   3. A strict second look at the candidates, each with the pictures just before and after it.
-  4. The dialogue: the subtitles read in chunks (same-sex couples talked about), each hit checked again with the
+  4. The dialogue: the subtitles read in chunks (same-sex relationships and sexual orientation talked about), each hit checked again with the
      lines around it; the cast and each character's sex come from Plex when a Plex server is set.
   5. The subtitle timing (measured on the dialogue channel), shot changes around each flag, and the suggested cuts.
 
@@ -111,11 +111,13 @@ SAME_SEX = ("a same-sex couple: a man talking about his own husband or boyfriend
             "girlfriend'). A woman's boyfriend or husband, or a man's girlfriend or wife, is NOT same-sex. Work out "
             "who is speaking and who is being talked to from the speaker names, the cast list and the surrounding "
             "lines; if the couple could be a man and a woman, do not flag it")
-GAY_TALK = ("talk about being gay, lesbian, bisexual or homosexual: someone saying that they or another person is "
+ORIENTATION = ("talk about being gay, lesbian, bisexual or homosexual: someone saying that they or another person is "
             "gay, lesbian or bisexual or attracted to their own sex (e.g. 'you're gay', 'I think I'm bisexual', 'he "
             "likes men'), coming out, gay rights or pride, or a slur for gay people. 'Gay' meaning happy or bright "
             "is NOT this")
-DIALOGUE_KINDS = {"same-sex": SAME_SEX, "gay talk": GAY_TALK}     # the dialogue categories, always flagged
+# the dialogue categories, always flagged; the short names are the AI's and the results files' (the user sees
+# familycut.REASON_WORDS instead)
+DIALOGUE_KINDS = {"same-sex": SAME_SEX, "gay talk": ORIENTATION}
 
 
 def dialogue_prompt(cast):
@@ -605,9 +607,9 @@ class Scan:
         for idx in sorted(flags):
             self.check_stop()
             kind = flags[idx][0]
-            ok, why = (self.check_same_sex if kind == "same-sex" else self.check_gay_talk)(gemma, cues, idx, cast)
-            if not ok and kind == "same-sex" and why.endswith("unclear"):    # maybe still talk about being gay
-                ok2, why2 = self.check_gay_talk(gemma, cues, idx, cast)
+            ok, why = (self.check_same_sex if kind == "same-sex" else self.check_orientation)(gemma, cues, idx, cast)
+            if not ok and kind == "same-sex" and why.endswith("unclear"):    # maybe still about sexual orientation
+                ok2, why2 = self.check_orientation(gemma, cues, idx, cast)
                 if ok2:
                     ok, why, kind = ok2, why2, "gay talk"
             if ok:
@@ -652,9 +654,9 @@ class Scan:
             return ps == qs, why
         return False, why + ", unclear"
 
-    def check_gay_talk(self, gemma, cues, idx, cast):
-        """Second look at a line that may be talk about being gay: is it really about sexuality, from 10 lines either
-        side? -> (keep, explanation)."""
+    def check_orientation(self, gemma, cues, idx, cast):
+        """Second look at a line that may be about sexual orientation: is it really, from 10 lines either side?
+        -> (keep, explanation)."""
         lo, hi = max(0, idx - 10), min(len(cues), idx + 11)
         lines = "\n".join(f"{'>>' if i == idx else '  '} [{fc.stamp(cues[i][0])}] {cues[i][2]}" for i in range(lo, hi))
         system = ("You check one movie subtitle line, marked >>, for a parent. Does the marked line itself talk about "
@@ -694,7 +696,8 @@ class Scan:
             f["id"] = fc.flag_id(f)
             f["shots"] = fc.shot_changes(self.movie, f["start"] - fc.SHOT_REACH, f["end"] + fc.SHOT_REACH)
             f["cut"] = fc.suggest_cut(f, STEP)
-            self.say(f"  {n} of {len(flags)}: {f['kind']} {fc.stamp(f['start'])}  {', '.join(f['reasons'])}",
+            self.say(f"  {n} of {len(flags)}: {f['kind']} {fc.stamp(f['start'])}  "
+                 f"{', '.join(fc.reason_text(r) for r in f['reasons'])}",
                      progress=n / len(flags))
         out = fc.results_path(self.movie)
         # (absolute, not resolve: resolve turns a mapped drive like Z:\ into \\server\share, and the Plex libraries

@@ -363,11 +363,25 @@ def load_plex():
         return {}
 
 
-# What the scan flags besides what it always flags (sex scenes, nudity, same-sex kisses, same-sex partner talk,
-# talk about being gay):
-# choices in Settings, used when a movie is scanned.
+# What the scan flags besides what it always flags (sex scenes, nudity, same-sex kisses, dialogue about same-sex
+# relationships or sexual orientation): choices in Settings, used when a movie is scanned.
 FLAG_OPTIONS = {"passionate_kiss": True,     # a passionate or sexual kiss between a man and a woman
                 "provocative": True}        # sexually provocative dancing or posing, even by one person
+
+
+# How a flag's reason is shown. The scan's own short names stay in the results files and in the AI's instructions
+# (so saved scans stay valid); the user sees these words instead.
+REASON_WORDS = {"same-sex": "same-sex relationship", "gay talk": "sexual orientation",
+                "same-sex kiss (man+man)": "same-sex kiss (two men)",
+                "same-sex kiss (woman+woman)": "same-sex kiss (two women)"}
+
+
+def reason_text(reason):
+    """A flag's reason as the user sees it: "gay talk: about Freddie" -> "sexual orientation: about Freddie"."""
+    head, sep, rest = reason.partition(": ")
+    if sep and head in REASON_WORDS:
+        return f"{REASON_WORDS[head]}: {rest}"
+    return REASON_WORDS.get(reason, reason)
 
 
 def load_flag_options():
