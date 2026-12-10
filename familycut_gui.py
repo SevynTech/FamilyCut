@@ -25,7 +25,8 @@ import familycut_plex as plexscan
 import notify  # notifications on your phone through ntfy (shared with ProfMute)
 
 DARK = dict(bg="#1e1e1e", panel="#252526", field="#2b2b2b", fg="#e6e6e6", muted="#9a9a9a", border="#3c3c3c",
-            button="#333333", hover="#404040", accent="#3b82f6", flag="#f59e0b", pick="#a855f7", cut="#ef4444")
+            button="#333333", hover="#404040", accent="#3b82f6", flag="#f59e0b", pick="#a855f7", cut="#ef4444",
+            other_cut="#7a2424")       # other_cut: cut by another flag
 NOTIFY_EVENTS = [("each", "When each scan or FamilyCut Edition is done or fails", True),
                  ("done", "When the queue is done", True)]
 ACTION_TEXT = {"cut": "Cut the scene", "replace": "Replace a word", "mute": "Mute a word", "leave": "Leave it in"}
@@ -280,6 +281,8 @@ class Review(tk.Tk):
         self.say.trace_add("write", lambda *_: self.save_choice())
         self.hint = ttk.Label(choice, style="Muted.TLabel", wraplength=560, justify="left")
         self.hint.pack(anchor="w", pady=(6, 0))
+        self.overlap = ttk.Label(choice, style="Why.TLabel", wraplength=560, justify="left")
+        self.overlap.pack(anchor="w", pady=(8, 0))
 
     def cut_end(self, parent, text, end):
         """One end of the cut: label, shot jump back, steps back (big to small), the time, steps on, shot jump on."""
@@ -345,7 +348,15 @@ class Review(tk.Tk):
         c.create_rectangle(8, 14, w - 8, 30, fill="#3a3a3a", outline="")
         if self.current and self.mode != "preview":
             a, b = self.decision()["cut"]
+            others = [(max(lo, oa), min(hi, ob)) for _, oa, ob in self.other_cuts() if ob > lo and oa < hi]
+            for oa, ob in others:
+                c.create_rectangle(x(oa), 14, x(ob), 30, fill=DARK["other_cut"], outline="")
             c.create_rectangle(x(max(lo, a)), 14, x(min(hi, b)), 30, fill=DARK["cut"], outline="")
+            for oa, ob in others:                                # stripes: cut by another flag
+                x0, x1 = x(oa), x(ob)
+                for sx in range(int(x0) - 16, int(x1), 7):
+                    c.create_line(max(x0, sx), 30 - (max(x0, sx) - sx), min(x1, sx + 16), 30 - (min(x1, sx + 16) - sx),
+                                  fill=DARK["bg"], width=2)
             c.create_text(x(a), 40, text=fc.stamp(a, True), fill=DARK["muted"], font=("Consolas", 8))
             c.create_text(x(b), 40, text=fc.stamp(b, True), fill=DARK["muted"], font=("Consolas", 8))
         elif self.mode == "preview" and self.preview_at is not None:
@@ -537,6 +548,7 @@ class Review(tk.Tk):
         self.thumb_refs = []
         f, (a, b) = self.current, self.decision()["cut"]
         flagged = {fr["t"] for fr in f.get("frames", [])}
+        others = self.other_cuts()
         lo, hi = a - self.step, b + self.step
         ks = list(range(int(lo // self.step) + 1, int(hi // self.step) + 1))
         if len(ks) > THUMBS:                                     # spread over the range, ends included
@@ -553,17 +565,20 @@ class Review(tk.Tk):
             img = Image.open(p)
             img.thumbnail((width, width))
             inside = a <= t <= b
+            elsewhere = not inside and any(oa <= t <= ob for _, oa, ob in others)
             if not inside:
                 img = ImageEnhance.Brightness(img).enhance(0.35)
             ref = ImageTk.PhotoImage(img)
             self.thumb_refs.append(ref)
-            color = DARK["flag"] if t in flagged else (DARK["cut"] if inside else DARK["bg"])
+            color = DARK["flag"] if t in flagged else (DARK["cut"] if inside else DARK["other_cut"] if elsewhere
+                                                        else DARK["bg"])
             box = tk.Frame(self.strip, bg=color, padx=2, pady=2)
             box.grid(row=n // per_row, column=n % per_row, padx=3, pady=3)
             pic = tk.Label(box, image=ref, bg=color, cursor="hand2")
             pic.pack()
             pic.bind("<Button-1>", lambda e, t=t: self.play_from(t))
-            tag = fc.stamp(t) + ("  flagged" if t in flagged else "  in the cut" if inside else "  kept")
+            tag = fc.stamp(t) + ("  flagged" if t in flagged else "  in the cut" if inside else
+                                 "  cut (other flag)" if elsewhere else "  kept")
             tk.Label(box, text=tag, bg=DARK["bg"], fg=DARK["muted"], font=("Segoe UI", 9)).pack(fill="x")
 
     def show_lines(self):
@@ -601,6 +616,39 @@ class Review(tk.Tk):
         self.show_lines()
         self.update_choices()
 
+    def other_cuts(self):
+        """The cuts chosen for the other flags: [(flag, start, end)]."""
+        out = []
+        for f in self.flags:
+            d = self.data["decisions"].get(str(f["id"])) or {}
+            if f is not self.current and d.get("action") == "cut":
+                a, b = d.get("cut") or f["cut"]
+                out.append((f, a, b))
+        return out
+
+    def show_overlap(self):
+        """A warning when another flag's cut takes in part of this scene (it is cut whatever is chosen here)."""
+        a, b = self.decision()["cut"]
+        act = self.action.get()
+        lines = []
+        for f, oa, ob in sorted(self.other_cuts(), key=lambda o: o[1]):
+            if ob <= a or oa >= b:
+                continue
+            who = f"the flag at {fc.stamp(f['start'])}"
+            if oa <= a and ob >= b:
+                part = "All of this scene"
+            else:
+                part = f"{fc.stamp(max(a, oa), True)} - {fc.stamp(min(b, ob), True)} of this scene"
+            if act == "cut":
+                lines.append(f"This cut overlaps the cut of {who}: they are made as one cut, "
+                             f"{fc.stamp(min(a, oa), True)} - {fc.stamp(max(b, ob), True)}.")
+            elif act == "leave":
+                lines.append(f"{part} is cut anyway by {who} (striped on the bar)" + (
+                    ", whatever is chosen here." if part.startswith("All") else "; Leave it in keeps only the rest."))
+            else:
+                lines.append(f"{part} is already cut by {who} (striped on the bar).")
+        self.overlap.configure(text="\n".join(lines))
+
     def update_choices(self):
         f = self.current
         audio_ok = self.profmute is not None
@@ -629,6 +677,7 @@ class Review(tk.Tk):
         elif act == "leave":
             hint = "Left as it is."
         self.hint.configure(text=hint)
+        self.show_overlap()
 
     # ------------------------------------------------------------------ choices
     def chose(self):

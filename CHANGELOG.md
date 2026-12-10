@@ -13,8 +13,9 @@ The first release.
   relationships and sexual orientation, with the cast from
   Plex. A stopped scan goes on where it stopped.
 - **Review screen**: every flag with pictures, the lines spoken and a built-in player; cuts snap to shot changes,
-  with a sound fade of your choice and a preview of the cut. **Done: back to the movie list** to review the next
-  movie, or **Done: make the FamilyCut Edition**.
+  with a sound fade of your choice and a preview of the cut. Where flags overlap, the part another flag cuts is
+  striped on the bar, with a note. **Done: back to the movie list** to review the next movie, or **Done: make the
+  FamilyCut Edition**.
 - **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut. Pick several
   movies on the start screen and ProfMute takes them as one batch: it listens to each, asks its questions together
   and shows each transcript, and each movie is done in FamilyCut as soon as its transcript is checked. When you cut

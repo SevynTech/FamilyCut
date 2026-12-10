@@ -114,7 +114,9 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    [Notifications](#notifications) can tell your phone when each scan is done or the queue is finished.
 3. **Review**: double-click a scanned movie. For each flag choose **Cut the scene**, **Replace a word**, **Mute a
    word** or **Leave it in**. Adjust where a cut starts and ends (it snaps to shot changes, where cuts look
-   cleanest), choose how long the sound fades, and preview the cut. Your choices are saved as you go: press **Done:
+   cleanest), choose how long the sound fades, and preview the cut. When flags overlap, a cut wins: the part of a
+   scene that another flag cuts is striped on the bar, and a note says so (two overlapping cuts are made as one).
+   Your choices are saved as you go: press **Done:
    back to the movie list** to review the next movie, and come back to this one any time.
 4. **Clean the language** (optional): pick the movies you have reviewed on the start screen and press **Clean the
    language...** (or, for one movie, **Clean the language (ProfMute)...** in its review screen). ProfMute's own window
