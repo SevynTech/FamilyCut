@@ -366,8 +366,8 @@ def load_plex():
 # What the scan flags besides sex scenes and nudity (always): choices in Settings, used when a movie's results are
 # written. Every choice about couples comes in a pair, a man and a woman / two men or two women, with the same
 # default, so both are treated alike.
-FLAG_OPTIONS = {"kiss_mixed": False,         # any kiss between a man and a woman
-                "kiss_same": False,          # any kiss between two men or two women
+FLAG_OPTIONS = {"kiss_mixed": True,          # any kiss between a man and a woman
+                "kiss_same": True,           # any kiss between two men or two women
                 "passionate_kiss": True,     # a passionate, sexual or long kiss between a man and a woman
                 "passionate_same": True,     # the same between two men or two women
                 "orientation_talk": True,    # dialogue about a same-sex relationship or sexual orientation
@@ -379,6 +379,20 @@ FLAG_OPTIONS = {"kiss_mixed": False,         # any kiss between a man and a woma
 # (so saved scans stay valid); the user sees these words instead.
 REASON_WORDS = {"same-sex": "same-sex relationship", "gay talk": "sexual orientation", "sexual talk": "sexual talk"}
 COUPLE_WORDS = {"(man+woman)": "(a man and a woman)", "(man+man)": "(two men)", "(woman+woman)": "(two women)"}
+
+
+def cuts_chosen(data):
+    """How many flags the user chose to cut (word changes are the language's: ProfMute does those)."""
+    return sum(1 for f in data.get("flags") or [] if (data["decisions"].get(str(f["id"])) or {}).get("action") == "cut")
+
+
+def edition_made(data):
+    """The edition last made from these results and still on the disk: {"file", "edition", ...} or None. (An edition
+    deleted since is not made any more: the movie can be made again.)"""
+    made = [m for m in data.get("made") or [] if not m.get("part")]
+    if made and Path(made[-1]["file"]).exists():
+        return dict(made[-1], edition=made[-1].get("edition") or EDITION)
+    return None
 
 
 def reason_text(reason):
@@ -445,14 +459,14 @@ def _parts(path, root):
         if _key(path) != _key(root) else []
 
 
-def with_edition(name):
-    """name with FamilyCut's edition tag; an edition it has keeps it ({edition-Extended FamilyCut})."""
+def with_edition(name, edition=EDITION):
+    """name with FamilyCut's edition tag (or ProfMute's); an edition it has keeps it ({edition-Extended FamilyCut})."""
     m = re.search(r"\{edition-([^}]*)\}", name, re.IGNORECASE)
     if m:
-        if EDITION.lower() in m.group(1).lower():
+        if edition.lower() in m.group(1).lower():
             return name
-        return f"{name[:m.start()]}{{edition-{m.group(1).strip()} {EDITION}}}{name[m.end():]}"
-    return f"{name} {{edition-{EDITION}}}"
+        return f"{name[:m.start()]}{{edition-{m.group(1).strip()} {edition}}}{name[m.end():]}"
+    return f"{name} {{edition-{edition}}}"
 
 
 def _title(name):
@@ -490,18 +504,19 @@ def _show(src, libs):
     return show, name, below
 
 
-def family_copy_path(src, libraries=None):
-    """Where the FamilyCut Edition of src goes (see above)."""
+def family_copy_path(src, libraries=None, edition=EDITION):
+    """Where the FamilyCut Edition of src goes (see above); edition="ProfMute": where a ProfMute Edition made by
+    FamilyCut goes (a movie with nothing to cut, see familycut_cut.make)."""
     src, libs = Path(src), libraries or {}
     if is_episode(src, libs):
         show, name, below = _show(src, libs)
         file = src.stem + ".mkv"
         if libs.get("clean_tv") and name:
-            return Path(libs["clean_tv"]).joinpath(with_edition(name), *below, file)
+            return Path(libs["clean_tv"]).joinpath(with_edition(name, edition), *below, file)
         if show:
-            return show.parent.joinpath(with_edition(show.name), *below, file)
-        return src.with_name(f"{src.stem} {{edition-{EDITION}}}.mkv")
-    file = with_edition(src.stem) + ".mkv"
+            return show.parent.joinpath(with_edition(show.name, edition), *below, file)
+        return src.with_name(f"{src.stem} {{edition-{edition}}}.mkv")
+    file = with_edition(src.stem, edition) + ".mkv"
     if libs.get("clean_movies"):
         if inside(src, libs.get("movies")) and _parts(src.parent, libs["movies"]):
             folders = _parts(src.parent, libs["movies"])

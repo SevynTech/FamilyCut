@@ -225,6 +225,13 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
         say("This movie is HDR: the FamilyCut Edition stays HDR (HEVC 10-bit)" + (", with the Dolby Vision layer left out (the "
             "HDR10 picture under it is kept)" if dv else "") + "." + (" On the CPU that is slow: the graphics card "
             "(Settings) is much faster for HDR." if encoder == "cpu" and fc.gpu_can_encode() else ""))
+    frames = Frames(video)
+    start = frames.at_or_after(part[0] if part else frames.first)
+    end = frames.at_or_after(min(length, part[1])) if part else length
+    cuts = plan_cuts(data, frames, start, end)
+    if not cuts and not part:
+        return profmute_edition(results, data, movie, force, say, out)
+
     out = Path(out) if out else out_path(movie, part)
     out_srt = out.with_name(out.stem + ".en.srt")
     if out.exists() and not force:
@@ -233,11 +240,6 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
     need = movie.stat().st_size * ((HDR_SIZE if hdr else SIZE)[encoder] + 0.4) * ((part[1] - part[0]) / length if part else 1)
     if shutil.disk_usage(out.parent).free < need + 500e6:
         sys.exit(f"Not enough free space in {out.parent}: about {need / 1e9:.1f} GB is needed.")
-
-    frames = Frames(video)
-    start = frames.at_or_after(part[0] if part else frames.first)
-    end = frames.at_or_after(min(length, part[1])) if part else length
-    cuts = plan_cuts(data, frames, start, end)
     kept = (end - start) - sum(c["b"] - c["a"] for c in cuts)
     say(f"{movie.name}: {len(cuts)} cut(s), {sum(c['b'] - c['a'] for c in cuts):.1f} s taken out"
         + (f" (only {fc.stamp(start)} - {fc.stamp(end)})" if part else ""))
@@ -366,6 +368,33 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
     fc.save(results, data)
     work.unlink(missing_ok=True)
     tell_plex(out, say)
+    return out
+
+
+def profmute_edition(results, data, movie, force, say, out=None):
+    """Nothing is cut: the only change is the language, so this is a ProfMute Edition, written by ProfMute itself with
+    the picture copied as it is (minutes, not a long encode) and named and placed as ProfMute names and places them.
+    Without the language cleaned there is nothing to make."""
+    if not data.get("language"):
+        sys.exit("Nothing is cut and the language has not been cleaned, so there is nothing to make: an edition would "
+                 "be the same as the movie. Choose \"Cut the scene\" for a flag, or press \"Clean the language "
+                 "(ProfMute)...\" in the review screen.")
+    out = Path(out) if out else fc.family_copy_path(movie, fc.load_libraries(), "ProfMute")
+    if out.exists() and not force:
+        sys.exit(f"{out} is already there; use --force to make it again.")
+    undecided = sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
+    say(f"{movie.name}: nothing is cut" + (f" ({undecided} flag(s) not decided: left in)" if undecided else "")
+        + ", so this is a ProfMute Edition: only the language is cleaned, and the picture is copied as it is.")
+    lang = data["language"]
+    try:
+        fl.write_profmute_edition(data, out, say)
+    except RuntimeError as e:
+        sys.exit(str(e))
+    say(f"Done: {out}")
+    data.setdefault("made", []).append({"file": str(out), "when": time.strftime("%Y-%m-%d %H:%M"), "cuts": [],
+                                        "part": None, "edition": "ProfMute",
+                                        "language": {k: lang.get(k) for k in ("when", "spots", "said", "speak")}})
+    fc.save(results, data)
     return out
 
 

@@ -86,16 +86,16 @@ def status_of(results):
         return {"status": "Results unreadable"}
     flags = data.get("flags") or []
     chosen = sum(1 for f in flags if (data["decisions"].get(str(f["id"])) or {}).get("action"))
-    made = data.get("made") or []
-    if made and not made[-1].get("part"):
-        words = "FamilyCut Edition made"
+    made = fc.edition_made(data)
+    if made:
+        words = f"{made['edition']} Edition made" + (" (nothing cut)" if made["edition"] != fc.EDITION else "")
     elif not flags:
         words = "Nothing flagged"
     elif chosen < len(flags):
         words = f"{len(flags) - chosen} to review"
     else:
         words = "Reviewed"
-    if data.get("language") and not words.startswith("FamilyCut Edition"):
+    if data.get("language") and not made:
         words += ", language checked"
     return {"status": words, "flags": str(len(flags)), "chosen": f"{chosen} of {len(flags)}" if flags else ""}
 
@@ -283,12 +283,18 @@ class Home(tk.Tk):
                 continue
             data = fc.load(results)
             open_flags = sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
+            if not fc.cuts_chosen(data) and not data.get("language"):
+                notes.append(f"{m.stem}: nothing is cut and the language is not cleaned, so there is nothing to make")
+                continue
             warn = []
             if open_flags:
                 warn.append(f"{open_flags} flag(s) have no choice yet and stay in")
             if not data.get("language"):
                 warn.append("the language has not been cleaned (Review > Clean the language)")
-            ok.append((m, warn, bool(data.get("made"))))
+            if not fc.cuts_chosen(data):
+                warn.append("nothing is cut, so a ProfMute Edition is made instead (only the language cleaned, "
+                            "the picture copied as it is)")
+            ok.append((m, warn, bool(fc.edition_made(data))))
         if notes:
             messagebox.showinfo("FamilyCut", "Not added:\n" + "\n".join(notes), parent=self)
         warned = [f"{m.stem}: " + "; ".join(w) for m, w, _ in ok if w]
@@ -298,7 +304,7 @@ class Home(tk.Tk):
         remade = [m for m, _, made in ok if made]
         force = True
         if remade and not messagebox.askyesno("FamilyCut", (f"{remade[0].stem} already has" if len(remade) == 1 else
-                                              f"{len(remade)} of these already have") + " a FamilyCut Edition.\n\nMake it "
+                                              f"{len(remade)} of these already have") + " an edition.\n\nMake it "
                                               "again and replace it?", parent=self):
             ok = [x for x in ok if x[0] not in remade]
         for m, _, _ in ok:

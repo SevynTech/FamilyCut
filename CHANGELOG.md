@@ -14,10 +14,12 @@ The first release.
   Plex. A stopped scan goes on where it stopped.
 - **Review screen**: every flag with pictures, the lines spoken and a built-in player; cuts snap to shot changes,
   with a sound fade of your choice and a preview of the cut.
-- **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut.
+- **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut. When you cut
+  nothing but cleaned the language, a ProfMute Edition is made instead of a FamilyCut Edition.
 - **FamilyCut Editions** as Plex editions, with subtitles that follow the cuts; HDR stays HDR; CPU or graphics card.
 - **What to flag** (Settings): sex scenes and nudity always; everything else is a choice, and every choice about
   couples is the same for a man and a woman as for two men or two women (any kiss, or only a passionate or long
   one). Also: dialogue about a same-sex relationship or sexual orientation, sexual talk whoever it is about, and
-  provocative dancing or posing.
+  provocative dancing or posing. All of them are on to start with.
+- **Deleted editions are noticed**: the list looks for editions again when you switch back to it or press F5.
 - **Plex**: tells your Plex server about each new edition (address and token in Settings).

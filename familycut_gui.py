@@ -740,14 +740,21 @@ class Review(tk.Tk):
         """Close and have the start screen make the FamilyCut Edition (exit code 3: familycut_home.MAKE_NOW), after the
         same warnings the start screen's Make gives."""
         open_flags = sum(1 for f in self.flags if not self.data["decisions"].get(str(f["id"]), {}).get("action"))
+        if not fc.cuts_chosen(self.data) and not self.data.get("language"):
+            return messagebox.showinfo("FamilyCut", "Nothing is cut and the language has not been cleaned, so there "
+                                       "is nothing to make: an edition would be the same as the movie.\n\nChoose "
+                                       "\"Cut the scene\" for a flag, or press \"Clean the language\".", parent=self)
         warn = []
         if open_flags:
             warn.append(f"{open_flags} flag(s) have no choice yet and stay in the movie.")
         if not self.data.get("language"):
             warn.append("The language has not been cleaned (Clean the language).")
-        made = self.data.get("made") or []
-        if made and not made[-1].get("part"):
-            warn.append("This movie already has a FamilyCut Edition; it will be replaced.")
+        if not fc.cuts_chosen(self.data):
+            warn.append("Nothing is cut, so a ProfMute Edition is made instead: only the language is cleaned, and "
+                        "the picture is copied as it is (minutes instead of a long encode).")
+        made = fc.edition_made(self.data)
+        if made:
+            warn.append(f"This movie already has a {made['edition']} Edition; it will be replaced.")
         if warn and not messagebox.askyesno("FamilyCut", "\n".join(warn) + "\n\nMake the FamilyCut Edition anyway?",
                                             parent=self):
             return

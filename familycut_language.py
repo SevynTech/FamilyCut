@@ -155,6 +155,38 @@ def write_sound(results, data, say=print):
     return (sound if sound.exists() else None), (subs if subs and subs.exists() else None)
 
 
+def write_profmute_edition(data, out, say=print):
+    """Nothing is cut: ProfMute writes its own ProfMute Edition from the checked analysis, the picture copied as it is
+    (no new encode). -> out. Raises RuntimeError when ProfMute fails."""
+    lang = data["language"]
+    review, cmd = Path(lang["review"]), list(lang["write_cmd"])
+    if not review.exists():
+        raise RuntimeError("ProfMute's check of this movie's language is gone from FamilyCut's work folder. Press "
+                           "\"Clean the language (ProfMute)...\" again.")
+    for opt in ("--out", "--out-srt"):            # FamilyCut's own sound files: the edition goes to its place instead
+        if opt in cmd:
+            i = cmd.index(opt)
+            del cmd[i:i + 2]
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.unlink(missing_ok=True)
+    cmd += ["--out", str(out)]
+    say("ProfMute writes the ProfMute Edition (a few minutes; longer when it speaks clean words)...")
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+    tail = []
+    p = subprocess.Popen(cmd, cwd=str(Path(cmd[2]).parent), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env,
+                         creationflags=fc.NO_WINDOW)
+    for line in p.stdout:
+        line = line.rstrip()
+        tail = (tail + [line])[-8:]
+        if line.startswith(("Found ", "Done:", "Plex", "    said", "    Speaking")) or "failed" in line:
+            say("  " + line.strip())
+    if p.wait() or not out.exists():
+        raise RuntimeError("ProfMute could not write the ProfMute Edition:\n" + "\n".join(tail))
+    return out
+
+
 def summary(data):
     """One line for the review screen about the language."""
     lang = data.get("language")
