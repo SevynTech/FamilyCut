@@ -26,7 +26,7 @@ CSC = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
 PROFMUTE_DIST = HERE.parent / "ProfMute" / "dist"
 
 COPY = ["familycut.py", "familycut_home.py", "familycut_gui.py", "familycut_scan.py", "familycut_cut.py",
-        "familycut_language.py", "familycut_player.py", "familycut_plex.py", "editions.py", "libraryview.py",
+        "familycut_language.py", "familycut_player.py", "familycut_plex.py", "editions.py", "libraryview.py", "notify.py",
         "familycut.ico",
         "pyproject.toml", "uv.lock", "README.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md",
         "launcher/FamilyCut.cs", "launcher/make_icon.py",

@@ -409,6 +409,21 @@ def load_plex():
         return {}
 
 
+def load_ntfy():
+    """Notifications through ntfy (notify.py): {"server", "topic", "user", "password", "events"} as saved, or {}.
+    FamilyCut's own, or (none set here yet) ProfMute's server and topic, so they are only typed in once (what to be
+    told about is each program's own)."""
+    own = load_settings().get("ntfy")
+    if isinstance(own, dict):
+        return own
+    pm = find_profmute()
+    try:
+        theirs = json.loads((pm / "profmute_gui.json").read_text()).get("ntfy") if pm else None
+    except Exception:
+        return {}
+    return {k: v for k, v in theirs.items() if k != "events"} if isinstance(theirs, dict) else {}
+
+
 # What the scan flags besides sex scenes and nudity (always): choices in Settings, used when a movie's results are
 # written. Every choice about couples comes in a pair, a man and a woman / two men or two women, with the same
 # default, so both are treated alike.

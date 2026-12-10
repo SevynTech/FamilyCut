@@ -22,9 +22,12 @@ import familycut as fc
 import familycut_language as fl
 import familycut_player as fp
 import familycut_plex as plexscan
+import notify  # notifications on your phone through ntfy (shared with ProfMute)
 
 DARK = dict(bg="#1e1e1e", panel="#252526", field="#2b2b2b", fg="#e6e6e6", muted="#9a9a9a", border="#3c3c3c",
             button="#333333", hover="#404040", accent="#3b82f6", flag="#f59e0b", pick="#a855f7", cut="#ef4444")
+NOTIFY_EVENTS = [("each", "When each scan or FamilyCut Edition is done or fails", True),
+                 ("done", "When the queue is done", True)]
 ACTION_TEXT = {"cut": "Cut the scene", "replace": "Replace a word", "mute": "Mute a word", "leave": "Leave it in"}
 ACTION_SHORT = {"cut": "cut", "replace": "replace", "mute": "mute", "leave": "leave in", None: "-"}
 SCREEN_W, SCREEN_H = 880, 367      # the player (2.4:1, most movies; others get black bars)
@@ -49,18 +52,20 @@ def dark_style(root):
                 rowheight=26, borderwidth=0)
     s.configure("Treeview.Heading", background=DARK["button"], foreground=DARK["fg"], relief="flat")
     s.map("Treeview", background=[("selected", DARK["accent"])], foreground=[("selected", "white")])
-    s.configure("TButton", background=DARK["button"], foreground=DARK["fg"], padding=(8, 4), relief="flat")
-    s.map("TButton", background=[("active", DARK["hover"]), ("disabled", DARK["bg"])],
+    s.configure("TButton", background=DARK["button"], foreground=DARK["fg"], padding=(10, 3))
+    s.map("TButton", background=[("disabled", DARK["bg"]), ("pressed", DARK["border"]), ("active", DARK["hover"])],
           foreground=[("disabled", DARK["muted"])])
+    s.configure("TScrollbar", background=DARK["button"], bordercolor=DARK["bg"], troughcolor=DARK["bg"],
+                arrowcolor=DARK["fg"])
+    s.map("TScrollbar", background=[("disabled", DARK["bg"]), ("active", DARK["hover"])])
+    s.map("TEntry", bordercolor=[("focus", DARK["accent"])], lightcolor=[("focus", DARK["accent"])])
+    s.map("Treeview.Heading", background=[("active", DARK["hover"])])
     s.configure("Big.TButton", font=("Segoe UI", 10, "bold"))
-    s.configure("TRadiobutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
-                indicatorbackground=DARK["field"], indicatorforeground=DARK["fg"])
-    s.map("TRadiobutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],
-          indicatorbackground=[("active", DARK["hover"])])
-    s.configure("TCheckbutton", background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
-                indicatorbackground=DARK["field"], indicatorforeground=DARK["fg"])
-    s.map("TCheckbutton", foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],
-          indicatorbackground=[("active", DARK["hover"])])
+    for cls in ("TRadiobutton", "TCheckbutton"):
+        s.configure(cls, background=DARK["bg"], foreground=DARK["fg"], font=("Segoe UI", 11),
+                    indicatorbackground=DARK["field"], indicatorforeground="#ffffff")
+        s.map(cls, foreground=[("disabled", DARK["muted"])], background=[("active", DARK["bg"])],
+              indicatorbackground=[("selected", DARK["accent"]), ("disabled", DARK["bg"]), ("active", DARK["hover"])])
     s.configure("TEntry", fieldbackground=DARK["field"], foreground=DARK["fg"], insertcolor=DARK["fg"])
     s.configure("TCombobox", fieldbackground=DARK["field"], background=DARK["button"], foreground=DARK["fg"],
                 arrowcolor=DARK["fg"])
@@ -73,10 +78,10 @@ def dark_style(root):
     s.configure("Head.TLabel", font=("Segoe UI", 14, "bold"))
     s.configure("Why.TLabel", foreground=DARK["flag"], font=("Segoe UI", 11))
     s.configure("Pos.TLabel", font=("Consolas", 12))
-    s.configure("TNotebook", background=DARK["bg"], borderwidth=0)
-    s.configure("TNotebook.Tab", background=DARK["button"], foreground=DARK["fg"], padding=(10, 5))
-    s.map("TNotebook.Tab", background=[("selected", DARK["accent"]), ("active", DARK["hover"])],
-          foreground=[("selected", "white")])
+    s.configure("TNotebook", background=DARK["bg"], borderwidth=0, tabmargins=(2, 4, 2, 0))
+    s.configure("TNotebook.Tab", background=DARK["button"], foreground=DARK["fg"], padding=(14, 4))
+    s.map("TNotebook.Tab", background=[("selected", DARK["bg"]), ("active", DARK["hover"])],
+          lightcolor=[("selected", DARK["bg"])])
     s.configure("TProgressbar", background=DARK["accent"], troughcolor=DARK["field"])
 
 
@@ -783,10 +788,15 @@ def edit_settings(root, on_saved=None):
     outer.pack(fill="both", expand=True)
     tabs = ttk.Notebook(outer)
     tabs.pack(fill="both", expand=True)
-    flag_tab, box, copy_tab = (ttk.Frame(tabs, padding=18) for _ in range(3))
+    flag_tab, box, copy_tab, alerts = (ttk.Frame(tabs, padding=18) for _ in range(4))
     tabs.add(flag_tab, text="  What to flag  ")
     tabs.add(box, text="  Plex  ")
     tabs.add(copy_tab, text="  Making the edition  ")
+    tabs.add(alerts, text="  Notifications  ")
+    alerts.columnconfigure(1, weight=1)
+    ntfy = fc.load_ntfy()
+    ntfy_get = notify.rows(alerts, 0, ntfy, "FamilyCut", NOTIFY_EVENTS, note=(
+        "\nServer and topic filled in from ProfMute's settings." if ntfy and "ntfy" not in fc.load_settings() else ""))
     box.columnconfigure(1, weight=1)
     libs = fc.load_libraries()
     borrowed = libs and "libraries" not in fc.load_settings()
@@ -888,6 +898,10 @@ def edit_settings(root, on_saved=None):
             url, token = plexscan.server_url(plex_url.get()), plex_token.get().strip()
         except plexscan.PlexError as e:
             return messagebox.showerror("FamilyCut", str(e), parent=win)
+        try:
+            alerts_now = ntfy_get()
+        except notify.NotifyError as e:
+            return messagebox.showerror("FamilyCut", str(e), parent=win)
         if bool(url) != bool(token):
             return messagebox.showerror("FamilyCut", "For the Plex server, fill in both the address and the "
                                         "token, or leave both empty.", parent=win)
@@ -901,7 +915,9 @@ def edit_settings(root, on_saved=None):
                 return messagebox.showerror("FamilyCut", "An editions library cannot be inside its original library "
                                             "(or the other way round).", parent=win)
         fc.save_settings(libraries=new, encoder=encoder.get(), flag={k: v.get() for k, v in flag_vars.items()},
-                         plex={"url": url, "token": token} if url else {})
+                         plex={"url": url, "token": token} if url else {},
+                         # no topic and none saved before: nothing saved, so ProfMute's are still used if set later
+                         **({"ntfy": alerts_now} if alerts_now["topic"] or "ntfy" in fc.load_settings() else {}))
         if on_saved:
             on_saved()
         win.destroy()

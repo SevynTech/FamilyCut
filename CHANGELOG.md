@@ -23,5 +23,10 @@ The first release.
   provocative dancing or posing. All of them are on to start with.
 - **Remembers its windows**: the start screen opens where you left it, at the size you left it (or maximized); the
   review window likewise.
+- **Messages pane** below the list, as ProfMute has: what each scan and edition is doing, with a divider you can
+  drag. The start screen now looks like ProfMute's (the same text size, row spacing, buttons and check boxes).
+- **Notifications on your phone** through ntfy (ntfy.sh or your own server; **Settings > Notifications**): when each
+  scan or edition is done or fails, and when the queue is done. Off until you fill in a topic; the server and topic
+  set in ProfMute are used to start with.
 - **Deleted editions are noticed**: the list looks for editions again when you switch back to it or press F5.
 - **Plex**: tells your Plex server about each new edition (address and token in Settings).

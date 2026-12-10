@@ -12,7 +12,9 @@ not a judgement of the movie or of anyone in it: it is a question, and the answe
 comfortable with, you simply leave in.
 
 Everything runs on your own PC. A local AI looks at the pictures and reads the subtitles; nothing about your movies
-is sent anywhere (the only thing FamilyCut ever contacts is your own Plex server, if you choose to set one).
+is sent anywhere. The only things FamilyCut ever contacts are your own Plex server and an ntfy server for
+notifications, and only if you choose to set them (see [Plex server](#plex-server) and
+[Notifications](#notifications)).
 
 ## Its sister program: ProfMute
 
@@ -107,7 +109,9 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    minutes for a two-hour movie (longer when much of it needs a closer look). Tick "Shut down the PC when the
    queue is done" to scan overnight. To scan a whole library, set **Show** to "Not scanned", press Ctrl+A and Scan.
    In TV shows, picking a show or a season picks all its episodes. The queue takes more at any time: pick another
-   movie while it runs and press Scan (or Make) again, and it joins the end of the queue.
+   movie while it runs and press Scan (or Make) again, and it joins the end of the queue. The messages below the
+   list show what each job is doing (drag the divider to give them more room).
+   [Notifications](#notifications) can tell your phone when each scan is done or the queue is finished.
 3. **Review**: double-click a scanned movie. For each flag choose **Cut the scene**, **Replace a word**, **Mute a
    word** or **Leave it in**. Adjust where a cut starts and ends (it snaps to shot changes, where cuts look
    cleanest), choose how long the sound fades, and preview the cut.
@@ -179,6 +183,23 @@ FamilyCut's settings on your PC. Leave the address and token empty and everythin
 To find your token: in Plex Web, pick any movie, choose **...** > **Get Info** > **View XML**, and copy the text
 after `X-Plex-Token=` at the end of the page's address. The address is your server's, like `192.168.1.20` (Plex's
 usual port 32400 is added, or give your own after a colon: `192.168.1.20:32401`).
+
+## Notifications
+
+Optional. FamilyCut can tell your phone when each scan or edition is done (or fails) and when the queue is finished,
+so you know there are movies waiting for you to review. Choose which in **Settings > Notifications**. It uses
+[ntfy](https://ntfy.sh), a free notification service you can also run yourself. If you set it up in ProfMute
+first, FamilyCut starts with the same server and topic.
+
+**Where to get it.** Install the free ntfy app (Android or iPhone), subscribe to a topic (any name you
+make up), and type the same topic in **Settings > Notifications**. Press **Send a test** to check. The server is
+`https://ntfy.sh` unless you run your own: give its address instead (`https://ntfy.example.com`, or
+`http://192.168.1.30:8080` on your own network). For a server or topic that needs a login, fill in the user name and
+password, or put an access token in the password box with no user name.
+
+**What is sent.** Only a short message such as "Done: Iron Man (2008).mkv", to the server you named, and only
+while a topic is filled in. Anyone who knows a topic on ntfy.sh can read it, so pick a long name nobody would guess,
+or use your own server. The settings, password included, are kept only in FamilyCut's settings on your PC.
 
 ## Uninstalling
 

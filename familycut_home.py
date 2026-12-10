@@ -9,6 +9,7 @@ its own window (familycut_gui.py).
 """
 import json
 import os
+from collections import Counter
 import queue
 import re
 import subprocess
@@ -24,6 +25,7 @@ import familycut as fc
 import familycut_gui as gui
 import familycut_language as fl
 import libraryview as lv
+import notify  # notifications on your phone through ntfy (shared with ProfMute)
 
 DARK = gui.DARK
 SHOW_ALL = "All movies"
@@ -35,6 +37,7 @@ SHOW_ONLY = {                   # the "Show" box: which movies the list shows, b
     "Has a FamilyCut Edition": lambda v: bool(v.get("ed_own")) and v.get("ed_own") != "...",
     "Has a ProfMute Edition": lambda v: bool(v.get("ed_other")) and v.get("ed_other") != "...",
 }
+LOG_LINES = 5000               # the messages pane keeps this many lines
 MAKE_NOW = 3                   # the review screen's exit code for "make the FamilyCut Edition now"
 PY = Path(sys.executable)
 CONSOLE_PY = PY.with_name("python.exe") if PY.name.lower() == "pythonw.exe" else PY
@@ -108,9 +111,13 @@ class Home(tk.Tk):
         self.minsize(1100, 600)
         fc.restore_window(self, "home_window")       # where it was and how big, last time
         self.configure(bg=DARK["bg"])
-        for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
-            tkfont.nametofont(name).configure(family="Segoe UI", size=10)
         gui.dark_style(self)
+        # ProfMute's look: Windows' own text size, and rows as tall as ProfMute's (for the screen's scaling)
+        s = ttk.Style(self)
+        for cls in ("TCheckbutton", "TRadiobutton"):
+            s.configure(cls, font="TkDefaultFont")
+        size = round(13 * self.winfo_fpixels("1i") / 96)
+        s.configure("Treeview", rowheight=max(size + 8, tkfont.nametofont("TkDefaultFont").metrics("linespace") + 6))
         self.index = {}                     # normcase(movie) -> results path
         self.reviews = {}                   # results path -> review window process
         self.jobs = []                      # the queue: {"id", "kind": scan|make, "movie", "results", "force", "state"}
@@ -118,17 +125,21 @@ class Home(tk.Tk):
         self.proc = None
         self.lines = queue.Queue()          # lines from the running job's process
         self.next_id = 1
+        self.batch = Counter()              # what the queue has done since it was last empty: (kind, state) -> count
+        self.log_progress = False           # the last line of the messages is a progress line (replaced by the next)
         self.build()
         self.load_library()
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.after(200, self.poll)
+        self.after(150, self.restore_divider)
 
     # ------------------------------------------------------------------ the window
     def build(self):
         top = ttk.Frame(self, padding=(12, 10, 12, 4))
         top.pack(fill="x")
-        panes = ttk.Frame(self, padding=(12, 4, 12, 12))
-        panes.pack(fill="both", expand=True)
+        self.split = ttk.PanedWindow(self, orient="vertical")
+        self.split.pack(fill="both", expand=True, padx=12, pady=(4, 12))
+        panes = ttk.Frame(self.split)
         right = ttk.Frame(panes, padding=(14, 0, 0, 0), width=440)
         right.pack(side="right", fill="y")
         right.pack_propagate(False)
@@ -158,25 +169,75 @@ class Home(tk.Tk):
             "the graphics card). Review: decide what happens to each flagged scene, and clean the language with "
             "ProfMute. Make: the FamilyCut Edition, with your cuts.")).pack(anchor="w", pady=(8, 0))
 
-        ttk.Label(right, text="Queue", style="Head.TLabel").pack(anchor="w", pady=(22, 4))
-        self.qtree = ttk.Treeview(right, columns=("what", "state"), show="headings", height=10, selectmode="extended")
-        for key, text, w in (("what", "Job", 290), ("state", "State", 110)):
-            self.qtree.heading(key, text=text)
-            self.qtree.column(key, width=w, anchor="w")
-        self.qtree.pack(fill="x")
-        qb = ttk.Frame(right)
-        qb.pack(anchor="w", pady=(6, 0))
-        ttk.Button(qb, text="Remove", command=self.remove_jobs).pack(side="left")
-        self.stop_btn = ttk.Button(qb, text="Stop the running job", command=self.stop_job)
-        self.stop_btn.pack(side="left", padx=6)
-        self.shutdown = tk.BooleanVar(value=False)
-        ttk.Checkbutton(right, text="Shut down the PC when the queue is done", variable=self.shutdown).pack(
-            anchor="w", pady=(8, 0))
         self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0)
         self.bar.pack(fill="x", pady=(14, 4))
         self.job_note = ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left")
         self.job_note.pack(anchor="w")
+
+        ttk.Label(right, text="Queue", style="Head.TLabel").pack(anchor="w", pady=(12, 4))
+        self.shutdown = tk.BooleanVar(value=False)
+        ttk.Checkbutton(right, text="Shut down the PC when the queue is done", variable=self.shutdown).pack(
+            side="bottom", anchor="w", pady=(8, 0))
+        qb = ttk.Frame(right)
+        qb.pack(side="bottom", anchor="w", pady=(6, 0))
+        ttk.Button(qb, text="Remove", command=self.remove_jobs).pack(side="left")
+        self.stop_btn = ttk.Button(qb, text="Stop the running job", command=self.stop_job)
+        self.stop_btn.pack(side="left", padx=6)
+        qframe = ttk.Frame(right)
+        qframe.pack(fill="both", expand=True)
+        self.qtree = ttk.Treeview(qframe, columns=("what", "state"), show="headings", height=5, selectmode="extended")
+        for key, text, w in (("what", "Job", 290), ("state", "State", 110)):
+            self.qtree.heading(key, text=text)
+            self.qtree.column(key, width=w, anchor="w")
+        qscroll = ttk.Scrollbar(qframe, command=self.qtree.yview)
+        self.qtree.configure(yscrollcommand=qscroll.set)
+        qscroll.pack(side="right", fill="y")
+        self.qtree.pack(side="left", fill="both", expand=True)
+
+        pane = ttk.Frame(self.split, padding=(0, 8, 0, 0))       # the messages of every job, as ProfMute has them
+        self.text = tk.Text(pane, height=6, wrap="word", state="disabled", font=("Consolas", 10),
+                            background=DARK["field"], foreground=DARK["fg"], insertbackground=DARK["fg"],
+                            selectbackground=DARK["accent"], selectforeground="white", relief="flat",
+                            highlightthickness=1, highlightbackground=DARK["border"], highlightcolor=DARK["border"])
+        scroll = ttk.Scrollbar(pane, command=self.text.yview)
+        scroll.pack(side="right", fill="y")
+        self.text.pack(side="left", fill="both", expand=True)
+        self.text.configure(yscrollcommand=scroll.set)
+        self.split.add(panes, weight=3)
+        self.split.add(pane, weight=1)
         self.selection_changed()
+
+    def restore_divider(self, tries=20):
+        """The divider where it was last time, once the window has its size."""
+        at = fc.load_settings().get("home_divider")
+        if not isinstance(at, int):
+            return
+        height = self.split.winfo_height()
+        if height < 300 and tries:
+            return self.after(100, lambda: self.restore_divider(tries - 1))
+        self.split.sashpos(0, max(200, min(at, height - 80)))
+
+    def log(self, line, progress=False):
+        """A line in the messages pane. progress: it replaces the progress line before it, if that was one."""
+        t = self.text
+        t.configure(state="normal")
+        if progress and self.log_progress:
+            t.delete("progress", "end-1c")
+        if progress:
+            t.mark_set("progress", "end-1c")
+            t.mark_gravity("progress", "left")
+        t.insert("end", line + "\n")
+        self.log_progress = progress
+        extra = int(t.index("end-1c").split(".")[0]) - LOG_LINES
+        if extra > 0:
+            t.delete("1.0", f"{extra + 1}.0")
+        t.see("end")
+        t.configure(state="disabled")
+
+    def tell(self, event, title, message, priority=notify.NORMAL, tags=()):
+        """A notification on your phone, if you set that up (Settings > Notifications)."""
+        notify.send(fc.load_ntfy(), event, title, message, priority, tags, "FamilyCut",
+                    said=lambda text: self.lines.put(("note", text)))
 
     # ------------------------------------------------------------------ the library (libraryview.LibraryView)
     def load_library(self):
@@ -359,6 +420,9 @@ class Home(tk.Tk):
         threading.Thread(target=read, daemon=True).start()
         self.bar.configure(value=0)
         self.job_note.configure(text=("Scanning " if job["kind"] == "scan" else "Making ") + job["movie"].stem + "...")
+        if self.text.index("end-1c") != "1.0":
+            self.log("")
+        self.log(f"===== {'Scan' if job['kind'] == 'scan' else 'Make'}: {job['movie'].stem} =====")
         return True
 
     def job_line(self, line):
@@ -372,6 +436,7 @@ class Home(tk.Tk):
         if line.strip():
             self.job_note.configure(text=f"{self.job['movie'].stem}\n{line.strip()}")
             self.job["last"] = line.strip()
+            self.log(line.rstrip(), progress=bool(m or m2))
 
     def job_done(self, code):
         job, self.job, self.proc = self.job, None, None
@@ -386,12 +451,54 @@ class Home(tk.Tk):
         self.bar.configure(value=1.0 if state == "done" else 0)
         if state == "failed":
             self.job_note.configure(text=f"{job['movie'].stem}: failed.\n{job.get('last', '')}\n(see the log folder)")
+        self.log({"done": "Done.", "stopped": "Stopped.", "failed": "Failed (the whole log is in the log folder)."}[state])
         self.refresh(job["movie"], made=job["kind"] == "make" and state == "done")
-        if not any(j["state"] == "waiting" for j in self.jobs) and self.shutdown.get() and state != "stopped":
+        self.batch[(job["kind"], state)] += 1
+        self.tell_job(job, state)
+        if any(j["state"] == "waiting" for j in self.jobs):
+            return
+        shutting = self.shutdown.get() and state != "stopped"
+        if state != "stopped":
+            self.tell_queue(shutting)
+        self.batch.clear()
+        if shutting:
             subprocess.run(["shutdown", "-s", "-t", "120", "-c", "FamilyCut finished its queue."],
                            creationflags=fc.NO_WINDOW)
             self.job_note.configure(text="The queue is done. The PC shuts down in 2 minutes (run \"shutdown -a\" "
                                          "to stop that).")
+
+    def tell_job(self, job, state):
+        name = job["movie"].stem
+        if state == "failed":
+            return self.tell("each", f"Failed: {name}", job.get("last") or "See the log folder.", notify.HIGH, ("x",))
+        if state != "done":
+            return
+        try:
+            data = fc.load(fc.results_path(job["movie"]))
+        except Exception:
+            data = {}
+        if job["kind"] == "scan":
+            n = len(data.get("flags", []))
+            self.tell("each", f"Scanned: {name}", f"{n} flag(s), ready for you to review." if n else
+                      "Nothing flagged.", tags=("mag",))
+        else:
+            made = fc.edition_made(data) if data else None
+            edition = (made or {}).get("edition", "FamilyCut")
+            self.tell("each", f"Made: {name}", f"Its {edition} Edition is ready.", tags=("white_check_mark",))
+
+    def tell_queue(self, shutting):
+        b = self.batch
+        parts = [f"{b[('scan', 'done')]} scanned" if b[("scan", "done")] else "",
+                 f"{b[('make', 'done')]} edition(s) made" if b[("make", "done")] else "",
+                 f"{b[('scan', 'failed')] + b[('make', 'failed')]} failed" if b[("scan", "failed")] + b[("make", "failed")]
+                 else ""]
+        text = ", ".join(p for p in parts if p) or "Nothing was done"
+        if b[("scan", "done")]:
+            text += ". The scanned movies are ready for you to review"
+        if shutting:
+            text += ". The PC shuts down in 2 minutes"
+        failed = b[("scan", "failed")] + b[("make", "failed")]
+        self.tell("done", "FamilyCut's queue is done", text + ".", notify.HIGH if failed else notify.NORMAL, ("tada",))
 
     def poll(self):
         try:
@@ -401,6 +508,8 @@ class Home(tk.Tk):
                     self.job_line(msg[1])
                 elif msg[0] == "done" and self.job:
                     self.job_done(msg[1])
+                elif msg[0] == "note":
+                    self.log(msg[1])
         except queue.Empty:
             pass
         for results, proc in list(self.reviews.items()):    # a review window closed: its new status, and maybe Make
@@ -424,11 +533,20 @@ class Home(tk.Tk):
             subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
                            creationflags=fc.NO_WINDOW)
         fc.remember_window(self, "home_window")
+        try:
+            fc.save_settings(home_divider=self.split.sashpos(0))
+        except (OSError, tk.TclError):
+            pass
         self.destroy()
 
 
 def main():
     fc.mark_running()
+    try:  # crisp text on high-DPI screens, as ProfMute has it
+        import ctypes
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        pass
     try:
         fc.tool("ffmpeg")
         fc.tool("ffprobe")
