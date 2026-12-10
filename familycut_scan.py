@@ -14,6 +14,7 @@ Every step keeps what it has done in the movie's folder in work\\, so a stopped 
 Command line:  uv run python familycut_scan.py "<movie file>" [more movies...]
 """
 import base64
+import hashlib
 import json
 import re
 import shutil
@@ -74,9 +75,11 @@ CLOSER_LOOK = (
     "others are context. A parent is checking it before their children watch. Answer with JSON only:\n"
     '{{"sex_scene": true/false,  // sexual activity shown or clearly implied: people having sex, making love, '
     'undressing each other, lying together naked or in bed in a sexual way\n'
-    ' "nudity": "none" | "partial" | "full",  // partial = naked or nearly naked with private parts hidden, or '
-    'only underwear; full = genitals, buttocks or female breasts visible. A shirtless man fighting, swimming or '
-    'working is "none"\n'
+    ' "nudity": "none" | "partial" | "full",  // partial = someone naked with only their private parts hidden (by '
+    'a sheet, a hand, the camera angle), or a woman in only underwear, lingerie or a bikini in an intimate or sexual '
+    'moment; full = genitals, buttocks or female breasts visible. A man who is only shirtless, or in shorts or boxers '
+    'with nothing sexual happening, is "none" - also when he is standing, talking, fighting, swimming, sleeping or '
+    'working. People asleep, fully covered by a blanket, are "none"\n'
     ' "provocative": true/false,  // in the middle frame someone, even alone and clothed, dances, poses or moves '
     'in a sexually provocative way: stripping, pole or lap dancing, grinding on someone, twerking, a sexual pose in '
     'lingerie. Ordinary dancing at a club, party or wedding is NOT provocative\n'
@@ -92,6 +95,16 @@ CLOSER_LOOK = (
 )
 # (A yes/no "passionate?" was tried first: Gemma said yes to every kiss in Eternals. The graded kind calls even a
 # 20-second embrace "romantic", so how long a kiss goes on counts as well: see mark_kiss_lengths.)
+
+CLOSER_QUESTION = CLOSER_LOOK.format(step=STEP)
+
+
+def question_id(question):
+    """Kept answers carry the question they answer, so a better question is asked again on the next scan."""
+    return hashlib.sha1(question.encode("utf-8")).hexdigest()[:8]
+
+
+OLD_QUESTIONS = {"first-look.jsonl": question_id(FIRST_LOOK)}    # answers kept before 1.0 carried no question id
 
 SAME_SEX = ("a same-sex couple: a man talking about his own husband or boyfriend, a woman about her own wife or "
             "girlfriend, or anyone talking about two men or two women as a couple (e.g. 'his husband', 'her "
@@ -483,15 +496,16 @@ class Scan:
                 raise RuntimeError("The pictures could not be taken: " + (err.strip().splitlines() or ["?"])[-1])
         done.write_text(str(len(list(self.frames.glob("*.jpg")))), encoding="utf-8")
 
-    def answers(self, name):
+    def answers(self, name, question):
+        """The answers kept in <name> to this very question (a changed question is asked again)."""
         p = self.dir / name
         if not p.exists():
             return {}
-        out = {}
+        q, out = question_id(question), {}
         for line in p.read_text(encoding="utf-8").splitlines():
             try:
                 r = json.loads(line)
-                if "error" not in r:
+                if "error" not in r and r.get("q", OLD_QUESTIONS.get(name)) == q:
                     out[r["frame"]] = r
             except (json.JSONDecodeError, KeyError):
                 pass
@@ -499,7 +513,7 @@ class Scan:
 
     def ask_all(self, gemma, todo, name, question, what):
         """Ask about each item of todo [(frame name, t, [jpgs])] in parallel, keeping answers in <name> as they come."""
-        done = self.answers(name)
+        done = self.answers(name, question)
         todo = [x for x in todo if x[0] not in done]
         if not todo:
             return done
@@ -513,7 +527,7 @@ class Scan:
                 frame, t, jpgs = item
                 a = gemma.look(jpgs, question, 160)
                 with lock:
-                    r = {"frame": frame, "t": t, **a}
+                    r = {"frame": frame, "t": t, "q": question_id(question), **a}
                     if "error" not in a:
                         done[frame] = r
                     log.write(json.dumps(r) + "\n")
@@ -532,7 +546,7 @@ class Scan:
     # 2. the first look
     def first_look(self, gemma):
         frames = sorted(self.frames.glob("*.jpg"))
-        left = len(set(f.name for f in frames) - set(self.answers("first-look.jsonl")))
+        left = len(set(f.name for f in frames) - set(self.answers("first-look.jsonl", FIRST_LOOK)))
         self.say(f"The AI looks at {left} pictures..." if left else "The first look is kept from the last scan.")
         todo = [(f.name, int(f.stem) * STEP, [f]) for f in frames]
         return self.ask_all(gemma, todo, "first-look.jsonl", FIRST_LOOK, "pictures")
@@ -540,7 +554,7 @@ class Scan:
     # 3. the closer look
     def closer_look(self, gemma, first):
         cand = sorted((r for r in first.values() if first_flagged(r)), key=lambda r: r["t"])
-        left = len(set(r["frame"] for r in cand) - set(self.answers("closer-look.jsonl")))
+        left = len(set(r["frame"] for r in cand) - set(self.answers("closer-look.jsonl", CLOSER_QUESTION)))
         self.say(f"A closer look at {left} picture(s), each with the ones around it..." if left else
                  f"The closer look at {len(cand)} picture(s) is kept from the last scan.")
         todo = []
@@ -549,7 +563,7 @@ class Scan:
             jpgs = [self.frames / f"{i:05d}.jpg" for i in (k - 1, k, k + 1) if (self.frames / f"{i:05d}.jpg").exists()]
             if jpgs:                      # (a picture removed after an earlier scan cannot be asked about again)
                 todo.append((r["frame"], r["t"], jpgs))
-        done = self.ask_all(gemma, todo, "closer-look.jsonl", CLOSER_LOOK.format(step=STEP), "closer look")
+        done = self.ask_all(gemma, todo, "closer-look.jsonl", CLOSER_QUESTION, "closer look")
         return mark_kiss_lengths(sorted(done.values(), key=lambda r: r["t"]), STEP)
 
     # 4. the dialogue
