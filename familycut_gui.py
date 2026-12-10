@@ -169,6 +169,7 @@ class Review(tk.Tk):
         if self.from_home:
             ttk.Button(lang, text="Done: make the FamilyCut Edition", style="Big.TButton", command=self.make_now).pack(
                 side="right")
+            ttk.Button(lang, text="Done: back to the movie list", command=self.close).pack(side="right", padx=6)
 
         body = ttk.Frame(right)
         body.pack(fill="both", expand=True)

@@ -689,6 +689,8 @@ class Home(tk.Tk):
                 del self.reviews[results]
                 movie = fc.load(results).get("movie")
                 self.refresh(movie)
+                if self.state() != "iconic":
+                    self.lift()                             # back to the list, for the next one
                 if code == MAKE_NOW:
                     self.add_job("make", Path(movie), force=True)
         if self.language:                                   # ProfMute open with picked movies (Clean the language)
