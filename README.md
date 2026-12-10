@@ -130,6 +130,10 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
 **Clean the language...**, then pick them all and press **Make the FamilyCut Edition**. Review before you clean the
 language: a word swap chosen afterwards is not in ProfMute's check, and that movie's language needs cleaning again.
 
+**A movie you don't want an edition of:** pick it (or several) and press **Forget the scan...**. Its flags, your
+choices and its language check are deleted, and it shows as "Not scanned" again, so it is out of "To review". The
+movie itself and any edition already made are not touched.
+
 ## Where the editions go
 
 You choose. In **Settings > Plex**, set a **Movie editions** and a **TV editions** folder (a "Clean Movies" and a

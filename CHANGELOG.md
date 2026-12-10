@@ -30,5 +30,7 @@ The first release.
 - **Notifications on your phone** through ntfy (ntfy.sh or your own server; **Settings > Notifications**): when each
   scan or edition is done or fails, and when the queue is done. Off until you fill in a topic; the server and topic
   set in ProfMute are used to start with.
+- **Forget the scan** on the start screen, for a movie you don't want an edition of: its flags, choices and
+  language check are deleted and it shows as not scanned again. The movie and its editions are not touched.
 - **Deleted editions are noticed**: the list looks for editions again when you switch back to it or press F5.
 - **Plex**: tells your Plex server about each new edition (address and token in Settings).

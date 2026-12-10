@@ -12,6 +12,7 @@ import os
 from collections import Counter
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -163,15 +164,20 @@ class Home(tk.Tk):
         self.scan_btn = ttk.Button(acts, text="Scan", style="Big.TButton", command=self.queue_scans)
         self.review_btn = ttk.Button(acts, text="Review...", command=self.review)
         self.lang_btn = ttk.Button(acts, text="Clean the language...", command=self.clean_language)
-        self.make_btn = ttk.Button(acts, text="Make the FamilyCut Edition", command=self.queue_makes)
+        row2 = ttk.Frame(acts)
+        self.make_btn = ttk.Button(row2, text="Make the FamilyCut Edition", command=self.queue_makes)
+        self.forget_btn = ttk.Button(row2, text="Forget the scan...", command=self.forget_scans)
         for i, b in enumerate((self.scan_btn, self.review_btn, self.lang_btn)):
             b.grid(row=0, column=i, sticky="w", padx=(0, 6))
-        self.make_btn.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        row2.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.make_btn.pack(side="left", padx=(0, 6))
+        self.forget_btn.pack(side="left")
         ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left", text=(
             "Scan: the AI looks at the movie and reads its subtitles (30-60 minutes for a two-hour movie, on "
             "the graphics card). Review: decide what happens to each flagged scene, and pick any words to say "
             "instead. Clean the language: ProfMute listens to the picked movies, asks its questions together and "
-            "shows each transcript. Make: the FamilyCut Edition, with your cuts and the clean language.")).pack(
+            "shows each transcript. Make: the FamilyCut Edition, with your cuts and the clean language. Forget the "
+            "scan: for a movie you do not want a FamilyCut Edition of, back to Not scanned.")).pack(
             anchor="w", pady=(8, 0))
 
         self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0)
@@ -283,7 +289,7 @@ class Home(tk.Tk):
             self.picked.configure(text=f"{len(items)} picked")
         one = len(items) == 1 and self.view.rows.get(items[0], {}).get("kind") in ("movie", "episode", "file")
         self.review_btn.state(["!disabled"] if one else ["disabled"])
-        for b in (self.scan_btn, self.make_btn):
+        for b in (self.scan_btn, self.make_btn, self.forget_btn):
             b.state(["!disabled"] if items else ["disabled"])
         self.lang_btn.state(["!disabled"] if items and not self.language else ["disabled"])
 
@@ -482,6 +488,60 @@ class Home(tk.Tk):
             ok = [x for x in ok if x[0] not in remade]
         for m, _, _ in ok:
             self.add_job("make", m, force)
+
+    def forget_scans(self):
+        """The picked movies' scans deleted (their work folders: flags, choices, the language check), so they show as
+        Not scanned again. The movies and their editions are not touched."""
+        notes, ok = [], []
+        for _, m in self.selected_movies():
+            found = {fc.results_path(m), self.index.get(os.path.normcase(str(m)))} - {None}
+            found = [r for r in found if Path(r).exists()]
+            if not found:
+                continue
+            if any(str(r) in self.reviews and self.reviews[str(r)].poll() is None for r in found):
+                notes.append(f"{m.stem}: close its review window first")
+            elif any(self.busy_with(r) for r in found):
+                notes.append(f"{m.stem}: it is in the queue (scan or make)")
+            elif any(self.in_language(r) for r in found):
+                notes.append(f"{m.stem}: ProfMute is cleaning its language")
+            else:
+                ok.append((m, found))
+        if notes:
+            messagebox.showinfo("FamilyCut", "Left out:\n" + "\n".join(notes), parent=self)
+        if not ok:
+            if not notes:
+                messagebox.showinfo("FamilyCut", "None of the picked movies has been scanned.", parent=self)
+            return
+        names = "\n".join(f"   {m.stem}" for m, _ in ok[:12]) + (f"\n   and {len(ok) - 12} more" if len(ok) > 12 else "")
+        one = len(ok) == 1
+        if not messagebox.askyesno("FamilyCut", f"Forget the scan of {'this movie' if one else f'these {len(ok)} movies'}?"
+                                   f"\n\n{names}\n\n" + ("Its" if one else "Their") + " flags, your choices and the "
+                                   "language check are deleted, and " + ("it shows" if one else "they show") + " as Not "
+                                   "scanned. The movies themselves and any edition already made are not touched.",
+                                   icon="warning", default="no", parent=self):
+            return
+        work = os.path.normcase(str(fc.WORK.resolve()))
+        forgot, failed = [], []
+        for m, found in ok:
+            try:
+                for r in found:
+                    r = Path(r)
+                    if os.path.normcase(str(r.parent.parent.resolve())) == work:
+                        shutil.rmtree(r.parent)            # its own folder in FamilyCut's work folder
+                    else:
+                        r.unlink()                         # an older results file next to the movie
+                        shutil.rmtree(fc.movie_dir(m), ignore_errors=True)
+                forgot.append(m)
+            except OSError as e:
+                failed.append(f"{m.stem}: {e}")
+        self.index = results_index()
+        for m in forgot:
+            self.view.refresh(m, editions_too=False)
+            self.log(f"Scan forgotten: {m.stem}")
+        if failed:
+            messagebox.showerror("FamilyCut", "Not all of it could be deleted (is a file open somewhere?):\n"
+                                 + "\n".join(failed), parent=self)
+        self.job_note.configure(text=f"Forgot the scan of {len(forgot)} movie(s).")
 
     def remove_jobs(self):
         for iid in self.qtree.selection():
