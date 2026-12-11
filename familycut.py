@@ -349,7 +349,7 @@ def save(path, data):
     os.replace(tmp, path)
 
 
-PROFMUTE_MIN = (1, 8, 0)     # the first ProfMute with FamilyCut mode, --keep-review and --sound-only
+PROFMUTE_MIN = (2, 0, 0)     # the first ProfMute with FamilyCut mode (--keep-review, --sound-only, the shutdown hand-over)
 
 
 def profmute_version(folder):
