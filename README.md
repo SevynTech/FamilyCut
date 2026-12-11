@@ -173,6 +173,9 @@ run it. It installs for your Windows user only (no administrator rights needed),
 The AI models are downloaded only when they are first needed: about 7 GB the first time you scan a movie (shared
 with ProfMute's "Speak a clean word"), and ProfMute's speech models the first time you clean the language.
 
+Windows may show "Windows protected your PC" because the file is not signed. Choose **More info**, then
+**Run anyway**.
+
 ## Using it
 
 1. **Settings**: tell FamilyCut where your Plex movie and TV libraries are, and where the editions should go (see

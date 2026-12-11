@@ -17,6 +17,9 @@ Licensed under either the MIT license or the Apache License 2.0; both texts are 
 **ProfMute**, which cleans the language. Its installer comes inside FamilyCut's installer and installs it as a program
 of its own. MIT licensed. <https://github.com/SevynTech/ProfMute> (see its own third-party notices).
 
+**SubSync**, which puts the subtitles in step with the movie. ProfMute's installer installs it as a program of its
+own. MIT licensed. <https://github.com/SevynTech/SubSync> (see its own third-party notices).
+
 ## Downloaded to your PC when first needed
 
 These are not part of the package. Each comes with its own license.
