@@ -375,7 +375,7 @@ class Review(tk.Tk):
     def draw_bar(self, pos=None):
         c = self.bar
         c.delete("all")
-        w, h = int(c.winfo_width() or SCREEN_W), 46
+        w = int(c.winfo_width() or SCREEN_W)
         lo, hi = self.span
         x = lambda t: 8 + (w - 16) * (t - lo) / max(1e-3, hi - lo)
         c.create_rectangle(8, 14, w - 8, 30, fill="#3a3a3a", outline="")

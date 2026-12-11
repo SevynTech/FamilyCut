@@ -19,7 +19,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import messagebox, ttk
 from tkinter import font as tkfont
 
 import familycut as fc

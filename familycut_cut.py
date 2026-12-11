@@ -27,7 +27,6 @@ How:
 import argparse
 import json
 import math
-import re
 import shutil
 import subprocess
 import sys
