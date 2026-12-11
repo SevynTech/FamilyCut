@@ -53,3 +53,5 @@ The first release.
 - **Flags of your own** in the review screen: **Add a cut...** anywhere (as many as you need), and **Change a
   word in the picked line** on any line under "What was said" (so a scene can be cut and a word just after it
   replaced). They are kept when the movie is scanned again; **Remove this flag** takes one away.
+- **Stop the running job** asks whether to stop just that job or the whole queue (the same in ProfMute and
+  SubSync).

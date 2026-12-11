@@ -44,6 +44,8 @@ language** (ProfMute), then **Make** the FamilyCut Edition.
 
 - They look and work the same: the same list of movies and TV shows, the same **Show** filter, and Ctrl+A to pick
   every movie showing.
+- The same queue under the list: **Remove** takes out jobs that have not started, and **Stop the running job**
+  stops the one running. It asks whether to stop just that job (the queue goes on with the next) or the whole queue.
 - Their lists show each other's work. FamilyCut's and ProfMute's lists both have a column for each program's
   editions, and a **SubSync** column with what SubSync last made of each movie's subtitles, whichever program ran it.
 - Settings are typed in once. Until you set its own, FamilyCut uses ProfMute's Plex libraries, Plex server and ntfy

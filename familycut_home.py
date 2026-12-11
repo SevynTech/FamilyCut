@@ -673,12 +673,24 @@ class Home(tk.Tk):
                 self.qtree.delete(iid)
 
     def stop_job(self):
-        if self.proc and self.proc.poll() is None:
-            if messagebox.askyesno("FamilyCut", "Stop the running job? A scan keeps what it has done and goes on "
-                                   "from there next time.", parent=self):
-                self.job["stopping"] = True
-                subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
-                               creationflags=fc.NO_WINDOW)
+        """Stop the running job: only it (the queue goes on with the next) or the whole queue (lv.ask_stop, the same
+        in ProfMute and SubSync)."""
+        if not (self.proc and self.proc.poll() is None):
+            return
+        waiting = [j for j in self.jobs if j["state"] == "waiting"]
+        job = self.job
+        what = lv.ask_stop(self, "FamilyCut", f"Stop the {job['kind']} of {job['movie'].stem}? " + (
+            "A scan keeps what it has done and goes on from there next time." if job["kind"] == "scan" else
+            "Making it starts over next time."), len(waiting))
+        if not what or job is not self.job or not (self.proc and self.proc.poll() is None):
+            return
+        if what == "all":
+            for j in waiting:
+                j["state"] = "not run"
+                self.qtree.set(j["id"], "state", "not run")
+        job["stopping"] = True
+        subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
+                       creationflags=fc.NO_WINDOW)
 
     def start_next(self):
         job = next((j for j in self.jobs if j["state"] == "waiting"), None)
