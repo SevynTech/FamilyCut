@@ -180,14 +180,7 @@ class Home(tk.Tk):
         self.make_btn.pack(side="left", padx=(0, 6))
         self.forget_btn.pack(side="left")
         self.plan_btn.pack(side="left", padx=(6, 0))
-        ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left", text=(
-            "Scan: the AI looks at the movie and reads its subtitles (30-60 minutes for a two-hour movie, on "
-            "the graphics card). Review: decide what happens to each flagged scene, and pick any words to say "
-            "instead. Clean the language: ProfMute listens to the picked movies, asks its questions together and "
-            "shows each transcript. Make: the FamilyCut Edition, with your cuts and the clean language. Forget the "
-            "scan: for a movie you do not want a FamilyCut Edition of, back to Not scanned. Mark as planned: a "
-            "note for yourself on movies you mean to scan (Show: Planned).")).pack(
-            anchor="w", pady=(8, 0))
+        self.guide(right).pack(anchor="w", fill="x", pady=(8, 0))
 
         self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0)
         self.bar.pack(fill="x", pady=(14, 4))
@@ -270,6 +263,40 @@ class Home(tk.Tk):
             except (OSError, ValueError):
                 pass
         self.view.load()
+
+    GUIDE = (("Scan", "The AI looks at the movie and reads its subtitles: 30-60 minutes for a two-hour movie, on "
+                      "the graphics card."),
+             ("Review", "Decide what happens to each flagged scene, and pick any words to say instead."),
+             ("Clean the language", "ProfMute listens to the picked movies, asks its questions together and shows "
+                                    "each transcript."),
+             ("Make", "The FamilyCut Edition, with your cuts and the clean language."),
+             ("Forget the scan", "For a movie you do not want a FamilyCut Edition of: back to Not scanned."),
+             ("Mark as planned", "A note for yourself on movies you mean to scan (Show: Planned)."))
+
+    def guide(self, parent):
+        """What each button does, one to a line with its name in bold: a read-only Text (a label cannot mix bold and
+        plain), as tall as its lines, in the label's own font and colours."""
+        style = ttk.Style(self)
+        plain = tkfont.Font(font=style.lookup("TLabel", "font") or "TkDefaultFont")
+        bold = plain.copy()
+        bold.configure(weight="bold")
+        self.guide_fonts = (plain, bold)            # kept: Tk forgets a font nobody holds
+        t = tk.Text(parent, wrap="word", relief="flat", borderwidth=0, highlightthickness=0, padx=0, pady=0,
+                    background=DARK["bg"], foreground=DARK["muted"], font=plain, spacing3=4, cursor="arrow",
+                    takefocus=0, width=1, height=len(self.GUIDE))
+        t.tag_configure("name", foreground=DARK["fg"], font=bold)
+        for n, (name, text) in enumerate(self.GUIDE):
+            t.insert("end", name, "name")
+            t.insert("end", "   " + text + ("\n" if n < len(self.GUIDE) - 1 else ""))
+        t.configure(state="disabled")
+
+        def fit(_event=None):
+            lines = t.count("1.0", "end-1c", "displaylines")
+            lines = lines[0] if isinstance(lines, tuple) else lines
+            if lines and int(t.cget("height")) != lines:
+                t.configure(height=lines)
+        t.bind("<Configure>", fit)
+        return t
 
     def view_note(self, kind, text):
         if kind == "note" and not self.job:
