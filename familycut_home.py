@@ -107,7 +107,7 @@ def status_of(results):
     chosen = sum(1 for f in flags if (data["decisions"].get(str(f["id"])) or {}).get("action"))
     made = fc.edition_made(data)
     if made:
-        words = f"{made['edition']} Edition made" + (" (nothing cut)" if made["edition"] != fc.EDITION else "")
+        words = f"{made['edition']} Edition made" + ("" if made.get("cuts") else " (nothing cut)")
     elif not flags:
         words = "Nothing flagged"
     elif chosen < len(flags):
@@ -647,8 +647,8 @@ class Home(tk.Tk):
             if not data.get("language"):
                 warn.append("the language has not been cleaned (Clean the language)")
             if not fc.cuts_chosen(data):
-                warn.append("nothing is cut, so a ProfMute Edition is made instead (only the language cleaned, "
-                            "the picture copied as it is)")
+                warn.append("nothing is cut, only the language is cleaned (that takes minutes: the picture is "
+                            "copied as it is)")
             ok.append((m, warn, bool(fc.edition_made(data))))
         if notes:
             messagebox.showinfo("FamilyCut", "Not added:\n" + "\n".join(notes), parent=self)

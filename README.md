@@ -32,7 +32,7 @@ ProfMute, FamilyCut and SubSync are made to work together, and each one also wor
   lines.
 - FamilyCut's **Clean the language** sends ProfMute one movie or a whole batch. Your answers in ProfMute come back to
   FamilyCut, so each FamilyCut Edition has both your scene choices and the clean language. When you cut nothing,
-  FamilyCut has ProfMute make a ProfMute Edition instead.
+  it is still a FamilyCut Edition: ProfMute writes it with the picture copied as it is, so it takes minutes.
 - ProfMute has SubSync fix the subtitles right after Whisper has listened to the movie, using the words Whisper heard,
   so the movie is not listened to twice.
 - Either program's SubSync step can be turned off in its Settings.

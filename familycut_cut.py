@@ -259,7 +259,7 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
     end = frames.at_or_after(min(length, part[1])) if part else length
     cuts = plan_cuts(data, frames, start, end)
     if not cuts and not part:
-        return profmute_edition(results, data, movie, force, say, out)
+        return language_only(results, data, movie, force, say, out)
 
     out = Path(out) if out else out_path(movie, part)
     out_srt = out.with_name(out.stem + ".en.srt")
@@ -400,20 +400,20 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
     return out
 
 
-def profmute_edition(results, data, movie, force, say, out=None):
-    """Nothing is cut: the only change is the language, so this is a ProfMute Edition, written by ProfMute itself with
-    the picture copied as it is (minutes, not a long encode) and named and placed as ProfMute names and places them.
-    Without the language cleaned there is nothing to make."""
+def language_only(results, data, movie, force, say, out=None):
+    """Nothing is cut: the only change is the language. Still a FamilyCut Edition (named and placed as every other),
+    but written by ProfMute itself with the picture copied as it is: minutes, not a long encode. Without the language
+    cleaned there is nothing to make."""
     if not data.get("language"):
         sys.exit("Nothing is cut and the language has not been cleaned, so there is nothing to make: an edition would "
                  "be the same as the movie. Choose \"Cut the scene\" for a flag, or press \"Clean the language "
                  "(ProfMute)...\" in the review screen.")
-    out = Path(out) if out else fc.family_copy_path(movie, fc.load_libraries(), "ProfMute")
+    out = Path(out) if out else out_path(movie)
     if out.exists() and not force:
         sys.exit(f"{out} is already there; use --force to make it again.")
     undecided = sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
     say(f"{movie.name}: nothing is cut" + (f" ({undecided} flag(s) not decided: left in)" if undecided else "")
-        + ", so this is a ProfMute Edition: only the language is cleaned, and the picture is copied as it is.")
+        + ", so only the language is cleaned and the picture is copied as it is (minutes, not a long encode).")
     lang = data["language"]
     try:
         fl.write_profmute_edition(data, out, say)
@@ -421,7 +421,7 @@ def profmute_edition(results, data, movie, force, say, out=None):
         sys.exit(str(e))
     say(f"Done: {out}")
     data.setdefault("made", []).append({"file": str(out), "when": time.strftime("%Y-%m-%d %H:%M"), "cuts": [],
-                                        "part": None, "edition": "ProfMute",
+                                        "part": None, "edition": fc.EDITION,
                                         "language": {k: lang.get(k) for k in ("when", "spots", "said", "speak")}})
     fc.save(results, data)
     return out

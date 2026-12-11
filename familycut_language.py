@@ -233,8 +233,9 @@ def write_sound(results, data, say=print):
 
 
 def write_profmute_edition(data, out, say=print):
-    """Nothing is cut: ProfMute writes its own ProfMute Edition from the checked analysis, the picture copied as it is
-    (no new encode). -> out. Raises RuntimeError when ProfMute fails."""
+    """Nothing is cut: ProfMute writes the FamilyCut Edition from the checked analysis, the picture copied as it is
+    (no new encode), with its clean subtitles beside it ("<edition>.en.srt"). -> out. Raises RuntimeError when
+    ProfMute fails."""
     lang = data["language"]
     review, cmd = Path(lang["review"]), list(lang["write_cmd"])
     if not review.exists():
@@ -248,7 +249,8 @@ def write_profmute_edition(data, out, say=print):
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
     cmd += ["--out", str(out)]
-    say("ProfMute writes the ProfMute Edition (a few minutes; longer when it speaks clean words)...")
+    say("ProfMute writes the FamilyCut Edition with the clean language (a few minutes; longer when it speaks clean "
+        "words)...")
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
     tail = []
     p = subprocess.Popen(cmd, cwd=str(Path(cmd[2]).parent), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -260,7 +262,7 @@ def write_profmute_edition(data, out, say=print):
         if line.startswith(("Found ", "Done:", "Plex", "    said", "    Speaking")) or "failed" in line:
             say("  " + line.strip())
     if p.wait() or not out.exists():
-        raise RuntimeError("ProfMute could not write the ProfMute Edition:\n" + "\n".join(tail))
+        raise RuntimeError("ProfMute could not write the FamilyCut Edition:\n" + "\n".join(tail))
     return out
 
 

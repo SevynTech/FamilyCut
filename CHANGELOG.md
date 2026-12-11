@@ -20,7 +20,8 @@ The first release.
 - **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut. Pick several
   movies on the start screen and ProfMute takes them as one batch: it listens to each, asks its questions together
   and shows each transcript, and each movie is done in FamilyCut as soon as its transcript is checked. When you cut
-  nothing but cleaned the language, a ProfMute Edition is made instead of a FamilyCut Edition.
+  nothing but cleaned the language, it is still a FamilyCut Edition: ProfMute writes it with the picture copied as
+  it is, so it takes minutes instead of a long encode.
 - **FamilyCut Editions** as Plex editions, with subtitles that follow the cuts; HDR stays HDR; CPU or graphics card.
   A subtitle line partly inside a cut stays at the join when at least 35% of it is left; the line a scene was cut
   for never stays.

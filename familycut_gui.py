@@ -1061,8 +1061,8 @@ class Review(tk.Tk):
         if not self.data.get("language"):
             warn.append("The language has not been cleaned (Clean the language).")
         if not fc.cuts_chosen(self.data):
-            warn.append("Nothing is cut, so a ProfMute Edition is made instead: only the language is cleaned, and "
-                        "the picture is copied as it is (minutes instead of a long encode).")
+            warn.append("Nothing is cut, only the language is cleaned (that takes minutes: the picture is copied as "
+                        "it is).")
         made = fc.edition_made(self.data)
         if made:
             warn.append(f"This movie already has a {made['edition']} Edition; it will be replaced.")
