@@ -163,7 +163,8 @@ class Home(tk.Tk):
                    command=lambda: gui.edit_settings(self, self.load_library)).pack(side="right")
 
         self.picked = ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left",
-                                text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all).")
+                                text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all). A show or a season counts as "
+                                     "all its episodes.")
         self.picked.pack(anchor="w")
         acts = ttk.Frame(right)
         acts.pack(anchor="w", fill="x", pady=(8, 0))
@@ -397,7 +398,8 @@ class Home(tk.Tk):
     def selection_changed(self):
         items = self.tree.selection()
         if not items:
-            self.picked.configure(text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all).")
+            self.picked.configure(text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all). A show or a season counts as "
+                                     "all its episodes.")
         elif len(items) == 1:
             self.picked.configure(text=self.tree.item(items[0], "text"))
         else:
@@ -543,7 +545,7 @@ class Home(tk.Tk):
         self.next_id += 1
         self.jobs.append(job)
         what = ("Scan  " if kind == "scan" else "Make  ") + Path(movie).stem
-        self.qtree.insert("", "end", iid=job["id"], values=(what, "waiting"))
+        self.qtree.insert("", "end", iid=job["id"], values=(what, "Waiting"))
         if self.language and not self.language.get("told"):
             self.language["told"] = True
             self.log("The queue waits until ProfMute is closed (both use the graphics card).")
@@ -687,7 +689,7 @@ class Home(tk.Tk):
         if what == "all":
             for j in waiting:
                 j["state"] = "not run"
-                self.qtree.set(j["id"], "state", "not run")
+                self.qtree.set(j["id"], "state", "Not run")
         job["stopping"] = True
         subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True,
                        creationflags=fc.NO_WINDOW)
@@ -701,7 +703,7 @@ class Home(tk.Tk):
             return False                       # its review window is open: wait until it closes
         job["state"] = "running"
         self.job = job
-        self.qtree.set(job["id"], "state", "running")
+        self.qtree.set(job["id"], "state", "Running")
         if job["kind"] == "scan":
             cmd = [str(CONSOLE_PY), "-u", str(fc.HERE / "familycut_scan.py"), "--gui", str(job["movie"])]
         else:
@@ -752,7 +754,7 @@ class Home(tk.Tk):
         else:
             state = "failed"
         job["state"] = state
-        self.qtree.set(job["id"], "state", state)
+        self.qtree.set(job["id"], "state", state.capitalize())
         self.bar.configure(value=1.0 if state == "done" else 0)
         if state == "failed":
             self.job_note.configure(text=f"{job['movie'].stem}: failed.\n{job.get('last', '')}\n(see the log folder)")
