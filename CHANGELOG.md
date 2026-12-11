@@ -48,3 +48,4 @@ The first release.
   subtitle file changed after the scan never moves its flags. A **SubSync** column on the start screen shows what
   SubSync last made of each movie's subtitles, whoever ran it.
 - **An orange icon**, so FamilyCut is easy to tell apart from ProfMute (blue) and SubSync (teal) at a glance.
+- **Dark title bars** on every FamilyCut window, as in ProfMute.

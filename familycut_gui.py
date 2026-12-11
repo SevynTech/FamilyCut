@@ -38,8 +38,25 @@ PREVIEW_SIDE = 5.0                 # seconds kept on each side of the cut in "Pr
 NEAR_GAP = 5.0                     # two cuts closer than this leave too little movie between them (a warning)
 
 
+def dark_title_bar(window):
+    """Ask Windows for a dark title bar, as ProfMute does; harmless where that is not supported."""
+    try:
+        import ctypes
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
+        if not hwnd:
+            return
+        value = ctypes.c_int(1)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(value), ctypes.sizeof(value))
+        ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0027)  # redraw the frame, nothing else
+    except Exception:
+        pass
+
+
 def dark_style(root):
     """The dark look, shared by every FamilyCut window."""
+    # a dark title bar on this window and on every window opened from it, as each one first shows
+    root.bind("<Map>", lambda e: dark_title_bar(root) if e.widget is root else None, add="+")
+    root.bind_class("Toplevel", "<Map>", lambda e: dark_title_bar(e.widget), add="+")
     icon = Path(__file__).with_name("familycut.ico")
     if icon.exists():
         try:
