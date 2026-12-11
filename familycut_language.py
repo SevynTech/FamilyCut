@@ -91,8 +91,13 @@ def movie_request(data):
             "out_srt": str(work / "clean-sound.en.srt"), "seed": seed, "result": str(result)}
 
 
-def open_profmute_for(datas, request):
+PROFMUTE_SHUTS_DOWN = 75     # ProfMute's exit code: it stopped for "Shut down the PC..." (FamilyCut shuts it down)
+WAITING = WORK / "language-waiting.json"   # the movies left for you when the PC was shut down (the reminder)
+
+
+def open_profmute_for(datas, request, can_shut_down=False):
     """Open ProfMute's window for these movies (their results data) with the request written to `request`.
+    can_shut_down: ProfMute offers "Shut down the PC..." (it closes with PROFMUTE_SHUTS_DOWN and FamilyCut does it).
     -> the process, or raises RuntimeError with what is wrong."""
     problem = fc.profmute_problem()
     if problem:
@@ -105,8 +110,8 @@ def open_profmute_for(datas, request):
     pyw = py.with_name("pythonw.exe")
     request = Path(request)
     request.parent.mkdir(parents=True, exist_ok=True)
-    request.write_text(json.dumps({"version": 2, "movies": [movie_request(d) for d in datas]}, indent=1),
-                       encoding="utf-8")
+    request.write_text(json.dumps({"version": 2, "movies": [movie_request(d) for d in datas],
+                                   "can_shut_down": can_shut_down}, indent=1), encoding="utf-8")
     return subprocess.Popen([str(pyw if pyw.exists() else py), str(pm / "profmute_gui.py"), "--familycut",
                              str(request)], cwd=str(pm), creationflags=fc.NO_WINDOW)
 
@@ -120,7 +125,44 @@ def open_profmute(results, data):
 def open_profmute_batch(datas):
     """Open ProfMute's window for several movies (the start screen): it listens to each, asks its questions
     together and shows each transcript; each answer comes back by itself (take_pending). -> the process."""
-    return open_profmute_for(datas, WORK / "language-batch.json")
+    return open_profmute_for(datas, WORK / "language-batch.json", can_shut_down=True)
+
+
+def read_waiting():
+    """The reminder: {"when", "movies": [movie, ...]}, or None."""
+    try:
+        data = json.loads(WAITING.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) and data.get("movies") else None
+    except (OSError, ValueError):
+        return None
+
+
+def remember_waiting(movies):
+    """The PC is shut down with these movies' language not checked yet: reminded at the next start."""
+    old = (read_waiting() or {}).get("movies", [])
+    keys = {os.path.normcase(str(m)) for m in movies}
+    try:
+        WAITING.write_text(json.dumps({"when": time.strftime("%Y-%m-%d %H:%M"), "movies": [
+            m for m in old if os.path.normcase(m) not in keys] + [str(m) for m in movies]}, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def forget_waiting(movies=None):
+    """These movies (all: None) are not waiting any more: ProfMute opened with them again."""
+    data = read_waiting()
+    if not data:
+        return
+    keys = None if movies is None else {os.path.normcase(str(m)) for m in movies}
+    left = [] if keys is None else [m for m in data["movies"] if os.path.normcase(m) not in keys]
+    try:
+        if left:
+            if len(left) < len(data["movies"]):
+                WAITING.write_text(json.dumps(dict(data, movies=left), indent=1), encoding="utf-8")
+        else:
+            WAITING.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def take_pending(results):

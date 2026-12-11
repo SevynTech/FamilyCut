@@ -55,3 +55,7 @@ The first release.
   replaced). They are kept when the movie is scanned again; **Remove this flag** takes one away.
 - **Stop the running job** asks whether to stop just that job or the whole queue (the same in ProfMute and
   SubSync).
+- **Shut down the PC when the queue is done** works with Clean the language: tick it in ProfMute's window, and once
+  every movie is listened to ProfMute closes, the queue runs, and the PC shuts down. At the next start FamilyCut
+  reminds you of the movies whose language is not checked yet (**Carry on now**, **Remind me next time**, **Don't
+  remind me**); nothing heard or answered is lost either way. The box explains it all when the mouse rests on it.

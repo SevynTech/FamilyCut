@@ -43,6 +43,18 @@ SHOW_ONLY = {                   # the "Show" box: which movies the list shows, b
 }
 LOG_LINES = 5000               # the messages pane keeps this many lines
 MAKE_NOW = 3                   # the review screen's exit code for "make the FamilyCut Edition now"
+SHUTDOWN_TIP = ("Ticked, FamilyCut shuts the PC down when the last job in the queue is done (a job you stop yourself "
+                "does not count). Windows gives two minutes' notice first (type shutdown -a in the Start menu's Run "
+                "box, or a command prompt, to stop it). You can tick or untick this while the queue runs.\n\n"
+                "While ProfMute is open with Clean the language, the queue waits for it (both use the graphics card). "
+                "Tick \"Shut down the PC\" in ProfMute's window as well: once ProfMute has done everything it can "
+                "without you (every movie listened to, and each one's analysis saved), it closes, this queue runs, and "
+                "then the PC shuts down.\n\n"
+                "The next time you start FamilyCut, it reminds you of the movies whose language is not checked yet. "
+                "Carry on now opens ProfMute with them: they are not listened to again, only the questions not "
+                "answered yet are asked, then the transcripts. Remind me next time asks again at the next start. "
+                "Don't remind me drops only the reminder: nothing heard or answered is lost, and picking the movies "
+                "and pressing Clean the language carries on just the same.")
 PY = Path(sys.executable)
 CONSOLE_PY = PY.with_name("python.exe") if PY.name.lower() == "pythonw.exe" else PY
 GUI_PY = PY.with_name("pythonw.exe") if PY.with_name("pythonw.exe").exists() else PY
@@ -137,6 +149,7 @@ class Home(tk.Tk):
         self.build()
         self.load_library()
         self.protocol("WM_DELETE_WINDOW", self.close)
+        self.after(600, self.remind_language)
         self.after(200, self.poll)
         self.after(150, self.restore_divider)
 
@@ -190,8 +203,9 @@ class Home(tk.Tk):
 
         ttk.Label(right, text="Queue", style="Head.TLabel").pack(anchor="w", pady=(12, 4))
         self.shutdown = tk.BooleanVar(value=False)
-        ttk.Checkbutton(right, text="Shut down the PC when the queue is done", variable=self.shutdown).pack(
-            side="bottom", anchor="w", pady=(8, 0))
+        box = ttk.Checkbutton(right, text="Shut down the PC when the queue is done", variable=self.shutdown)
+        box.pack(side="bottom", anchor="w", pady=(8, 0))
+        lv.Tooltip(box, SHUTDOWN_TIP)
         qb = ttk.Frame(right)
         qb.pack(side="bottom", anchor="w", pady=(6, 0))
         ttk.Button(qb, text="Remove", command=self.remove_jobs).pack(side="left")
@@ -450,12 +464,13 @@ class Home(tk.Tk):
         return bool(self.language) and str(results) in self.language["movies"]
 
     # ------------------------------------------------------------------ the language: ProfMute, for several movies
-    def clean_language(self):
-        """ProfMute's window for the picked movies: it listens to each, asks its questions together and shows each
-        transcript; each movie's answer comes back when its transcript is checked (familycut_language)."""
+    def clean_language(self, picked=None):
+        """ProfMute's window for the picked movies (or picked: [(row, movie)], from the reminder): it listens to each,
+        asks its questions together and shows each transcript; each movie's answer comes back when its transcript is
+        checked (familycut_language)."""
         if self.language:
             return
-        picked = self.selected_movies()
+        picked = picked or self.selected_movies()
         notes, ok, open_flags, again = [], [], [], []
         for _, m in picked:
             results = fc.results_path(m)
@@ -500,6 +515,7 @@ class Home(tk.Tk):
         except RuntimeError as e:
             return messagebox.showerror("FamilyCut", str(e), parent=self)
         self.language = {"proc": proc, "movies": {str(r): d["movie"] for r, d in ok}, "done": []}
+        fl.forget_waiting(d["movie"] for _, d in ok)          # back to them: no reminder (a new one if shut down)
         self.selection_changed()
         if self.text.index("end-1c") != "1.0":
             self.log("")
@@ -526,16 +542,58 @@ class Home(tk.Tk):
                 self.log(f"Language checked: {Path(movie).stem} ({got['spots']} spot(s) to clean{said}).")
 
     def language_closed(self):
-        """ProfMute closed: the last answers, and which movies are still to do."""
+        """ProfMute closed: the last answers, and which movies are still to do. Closed for "Shut down the PC..."
+        (ticked in ProfMute): the PC shuts down once the queue is done, and the movies not done are reminded of at
+        the next start."""
         self.language_answers()
         lang, self.language = self.language, None
         done = len(lang["done"])
-        left = [Path(m).stem for r, m in lang["movies"].items() if r not in lang["done"]]
+        left = [m for r, m in lang["movies"].items() if r not in lang["done"]]
         self.log(f"ProfMute closed: the language of {done} movie(s) checked"
-                 + (f"; not done: {', '.join(left)}" if left else "") + ".")
+                 + (f"; not done: {', '.join(Path(m).stem for m in left)}" if left else "") + ".")
         self.job_note.configure(text=f"Language checked for {done} movie(s)." + (
             f" Not done: {len(left)} (pick them and press Clean the language again)." if left else ""))
         self.selection_changed()
+        if lang["proc"].poll() == fl.PROFMUTE_SHUTS_DOWN:
+            if left:
+                fl.remember_waiting(left)
+            self.shutdown.set(True)
+            if any(j["state"] == "waiting" for j in self.jobs):
+                self.log("ProfMute stopped for \"Shut down the PC\": the PC shuts down when the queue is done.")
+            else:
+                self.shut_down()
+
+    def remind_language(self):
+        """At the start: the movies whose language was not checked yet when the PC was shut down (Shut down the
+        PC... ticked in ProfMute)."""
+        data = fl.read_waiting()
+        movies = []
+        for m in (data or {}).get("movies", []):
+            results = fc.results_path(Path(m))
+            if not results.exists() or not Path(m).is_file():
+                continue
+            fl.take_pending(results)                        # (finished in ProfMute after all)
+            lang = fc.load(results).get("language")
+            if not (lang and lang.get("when", "") >= data.get("when", "")):
+                movies.append(Path(m))
+        if not movies:
+            return fl.forget_waiting()
+        names = "\n".join(f"    {m.stem}" for m in movies[:12]) + ("\n    ..." if len(movies) > 12 else "")
+        answer = lv.ask_reminder(self, "FamilyCut", (
+            f"When the PC was shut down ({data.get('when', 'last time')}), the language of "
+            + ("this movie was" if len(movies) == 1 else f"these {len(movies)} movies was")
+            + f" not checked yet:\n\n{names}\n\n"
+            + ("Carry on now opens ProfMute with it; press Start there. It is not listened to again: "
+               if len(movies) == 1 else
+               "Carry on now opens ProfMute with them; press Start there. They are not listened to again: ")
+            + "only the questions not answered yet are asked, then the transcripts.\n\n"
+            "Don't remind me only drops this reminder: nothing heard or answered is lost, and picking "
+            + ("the movie" if len(movies) == 1 else "the movies")
+            + " and pressing Clean the language carries on just the same."))
+        if answer == "forget":
+            fl.forget_waiting()
+        elif answer == "now":
+            self.clean_language([(None, m) for m in movies])
 
     # ------------------------------------------------------------------ the queue
     def add_job(self, kind, movie, force=False):
@@ -771,10 +829,14 @@ class Home(tk.Tk):
             self.tell_queue(shutting)
         self.batch.clear()
         if shutting:
-            subprocess.run(["shutdown", "-s", "-t", "120", "-c", "FamilyCut finished its queue."],
-                           creationflags=fc.NO_WINDOW)
-            self.job_note.configure(text="The queue is done. The PC shuts down in 2 minutes (run \"shutdown -a\" "
-                                         "to stop that).")
+            self.shut_down()
+
+    def shut_down(self):
+        """Shut the PC down in two minutes (ProfMute's and SubSync's queues do it the same way)."""
+        lv.shut_down("FamilyCut")
+        self.log("The PC shuts down in 2 minutes (shutdown -a stops that).")
+        self.job_note.configure(text="The queue is done. The PC shuts down in 2 minutes (run \"shutdown -a\" "
+                                     "to stop that).")
 
     def tell_job(self, job, state):
         name = job["movie"].stem

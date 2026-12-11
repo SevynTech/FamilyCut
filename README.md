@@ -46,6 +46,11 @@ language** (ProfMute), then **Make** the FamilyCut Edition.
   every movie showing.
 - The same queue under the list: **Remove** takes out jobs that have not started, and **Stop the running job**
   stops the one running. It asks whether to stop just that job (the queue goes on with the next) or the whole queue.
+- The same **Shut down the PC when the queue is done** box under the queue. Windows gives two minutes' notice
+  (`shutdown -a` stops it). ProfMute shuts down once everything it can do without you is done: if questions or
+  transcripts are waiting for you, it saves where it is, and the next time you start ProfMute (or FamilyCut, for
+  its movies) it reminds you and offers to carry on. Nothing is lost if you skip the reminder. Rest the mouse on the
+  box for the whole story.
 - Their lists show each other's work. FamilyCut's and ProfMute's lists both have a column for each program's
   editions, and a **SubSync** column with what SubSync last made of each movie's subtitles, whichever program ran it.
 - Settings are typed in once. Until you set its own, FamilyCut uses ProfMute's Plex libraries, Plex server and ntfy
@@ -178,7 +183,7 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    folder...**.
 2. **Scan**: pick one movie or many (Ctrl or Shift) and press Scan. Scans run one after another in the queue: 30-60
    minutes for a two-hour movie (longer when much of it needs a closer look). Tick "Shut down the PC when the
-   queue is done" to scan overnight. To scan a whole library, set **Show** to "Not scanned", press Ctrl+A and Scan.
+   queue is done" to scan overnight (Windows gives two minutes' notice; `shutdown -a` stops it). To scan a whole library, set **Show** to "Not scanned", press Ctrl+A and Scan.
    In TV shows, picking a show or a season picks all its episodes. The queue takes more at any time: pick another
    movie while it runs and press Scan (or Make) again, and it joins the end of the queue. The messages below the
    list show what each job is doing (drag the divider to give them more room).
