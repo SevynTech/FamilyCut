@@ -166,6 +166,9 @@ class Review(tk.Tk):
             self.tree.column(col, width=w, anchor="w")
         self.tree.pack(fill="y", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.picked_changed())
+        self.editing_font = tkfont.nametofont("TkDefaultFont").copy()   # the flag being changed: bold in the list
+        self.editing_font.configure(weight="bold")
+        self.tree.tag_configure("editing", font=self.editing_font)
         self.progress = ttk.Label(left, style="Muted.TLabel")
         self.progress.pack(anchor="w", pady=(6, 0))
 
@@ -173,6 +176,14 @@ class Review(tk.Tk):
         right.pack(side="left", fill="both", expand=True)
         self.head = ttk.Label(right, style="Head.TLabel")
         self.head.pack(anchor="w")
+        # several flags picked (Ctrl/Shift-click): which of them your choices go to
+        self.picked_row = ttk.Frame(right)
+        ttk.Label(self.picked_row, text="Several scenes are picked. Changing:").pack(side="left")
+        self.picked_box = ttk.Combobox(self.picked_row, state="readonly", width=60)
+        self.picked_box.pack(side="left", padx=(8, 0))
+        self.picked_box.bind("<<ComboboxSelected>>", lambda e: self.change_picked())
+        ttk.Label(self.picked_row, style="Muted.TLabel",
+                  text="(all their cuts are on the bar; this one has a white edge)").pack(side="left", padx=(8, 0))
         self.why = ttk.Label(right, style="Why.TLabel", wraplength=1400, justify="left")
         self.why.pack(anchor="w", pady=(2, 6))
         nav = ttk.Frame(right)
@@ -581,10 +592,31 @@ class Review(tk.Tk):
         self.picked_note()
 
     def picked_note(self):
-        n = len(self.picked_flags())
-        self.play_note.configure(text=f"{n} scenes picked: all their cuts are on the bar (this scene's has a white "
-                                      "edge), and Play the scene plays from the first to the last. Your choices "
-                                      "apply to this scene." if n > 1 else "")
+        """With several flags picked: the Changing row (which one your choices go to) and the note; and the flag
+        being changed in bold in the list."""
+        picked = self.picked_flags()
+        for iid in self.tree.get_children():
+            self.tree.item(iid, tags=("editing",) if self.current and iid == str(self.current["id"]) and len(picked) > 1
+                           else ())
+        if len(picked) > 1 and self.current in picked:
+            self.picked_box.configure(values=[self.picked_label(f) for f in picked])
+            self.picked_box.current(picked.index(self.current))
+            self.picked_row.pack(anchor="w", pady=(2, 0), after=self.head)
+        else:
+            self.picked_row.pack_forget()
+        self.play_note.configure(text=f"{len(picked)} scenes picked: Play the scene plays from the first cut to the "
+                                      "last." if len(picked) > 1 else "")
+
+    def picked_label(self, f):
+        return f"Scene {self.flags.index(f) + 1}  ·  {fc.stamp(f['start'])}  ·  {self.describe(f)}"
+
+    def change_picked(self):
+        """Changing chosen: that picked flag is the one shown and changed; the others stay picked."""
+        picked = self.picked_flags()
+        i = self.picked_box.current()
+        if 0 <= i < len(picked) and picked[i] is not self.current:
+            self.tree.focus(str(picked[i]["id"]))
+            self.show(picked[i])
 
     def go(self, delta):
         if not self.current:
