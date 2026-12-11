@@ -124,7 +124,7 @@ class Home(tk.Tk):
         super().__init__()
         self.synced = lv.SubSyncRecords()        # the SubSync column: what SubSync last did to each movie's subtitles
         self.planned = {os.path.normcase(p) for p in fc.load_settings().get("planned") or [] if isinstance(p, str)}
-        self.title("FamilyCut")
+        self.title(f"FamilyCut {fc.__version__}")
         self.geometry("1360x800")
         self.minsize(1100, 600)
         fc.restore_window(self, "home_window")       # where it was and how big, last time

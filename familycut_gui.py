@@ -827,7 +827,7 @@ class Review(tk.Tk):
     def ask_time(self, start):
         """Where the new cut starts: a small window with the time, h:mm:ss. -> seconds, or None."""
         win = tk.Toplevel(self)
-        win.title("Add a cut")
+        win.title("FamilyCut - Add a cut")
         win.configure(bg=DARK["bg"])
         win.transient(self)
         win.resizable(False, False)
