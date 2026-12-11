@@ -156,7 +156,8 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    subtitles that follow the cuts.
 
 **A whole batch, start to finish:** scan them all (overnight if you like), review them all, pick them all and press
-**Clean the language...**, then pick them all and press **Make the FamilyCut Edition**. Review before you clean the
+**Clean the language...**, then pick them all and press **Make the FamilyCut Edition**. To pick them all, set
+**Show** to "Ready to make", click a movie and press Ctrl+A: that picks every movie showing, and no others. Review before you clean the
 language: a word swap chosen afterwards is not in ProfMute's check, and that movie's language needs cleaning again.
 
 **A movie you don't want an edition of:** pick it (or several) and press **Forget the scan...**. Its flags, your

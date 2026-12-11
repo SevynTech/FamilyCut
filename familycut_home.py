@@ -267,8 +267,9 @@ class Home(tk.Tk):
     GUIDE = (("Scan", "The AI looks at the movie and reads its subtitles: 30-60 minutes for a two-hour movie, on "
                       "the graphics card."),
              ("Review", "Decide what happens to each flagged scene, and pick any words to say instead."),
-             ("Clean the language", "ProfMute listens to the picked movies, asks its questions together and shows "
-                                    "each transcript."),
+             ("Clean the language", "ProfMute takes one movie or many: pick several (Ctrl+A picks every movie "
+                                    "showing) and they go to it as one batch. It listens to each, asks its questions "
+                                    "together and shows each transcript."),
              ("Make", "The FamilyCut Edition, with your cuts and the clean language."),
              ("Forget the scan", "For a movie you do not want a FamilyCut Edition of: back to Not scanned."),
              ("Mark as planned", "A note for yourself on movies you mean to scan (Show: Planned)."))
