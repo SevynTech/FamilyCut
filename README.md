@@ -80,10 +80,10 @@ list shows whether it has a FamilyCut Edition, a ProfMute Edition, or both. If y
 ProfMute on its own is all you need.
 
 **When there is nothing to cut.** You may scan a movie, find no scene you want to cut, and still want the swearing
-gone. Leave the scenes in, clean the language, and press Make as usual: with nothing cut, the only change is the
-language, so FamilyCut has ProfMute make a **ProfMute Edition** instead of a FamilyCut Edition. That is quicker too,
-because the picture is copied as it is instead of being encoded again (minutes instead of a long encode). With
-nothing cut and the language not cleaned, there is nothing to make, and FamilyCut says so.
+gone. Leave the scenes in, clean the language, and press Make as usual: it is still a **FamilyCut Edition**, named
+and placed like any other. With nothing cut, the only change is the language, so ProfMute writes it with the picture
+copied as it is instead of encoded again: minutes instead of a long encode. With nothing cut and the language not
+cleaned, there is nothing to make, and FamilyCut says so.
 
 ## Another sister: SubSync
 
@@ -179,22 +179,23 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    [Where the editions go](#where-the-editions-go)). Optionally set your Plex server (see [Plex server](#plex-server)).
    The start screen lists your libraries, what has been done to each movie, what SubSync last made of its subtitles
    (the **SubSync** column: "In sync", "Fixed", "Out of sync" or "Not sure", empty when SubSync has not looked at
-   them), and whether it already has a FamilyCut Edition or a ProfMute Edition. A movie outside your libraries can be added with **Add files...** or **Add
-   folder...**.
+   them), and whether it already has a FamilyCut Edition or a ProfMute Edition. A movie outside your libraries can
+   be added with **Add files...** or **Add folder...**.
 2. **Scan**: pick one movie or many (Ctrl or Shift) and press Scan. Scans run one after another in the queue: 30-60
    minutes for a two-hour movie (longer when much of it needs a closer look). Tick "Shut down the PC when the
-   queue is done" to scan overnight (Windows gives two minutes' notice; `shutdown -a` stops it). To scan a whole library, set **Show** to "Not scanned", press Ctrl+A and Scan.
-   In TV shows, picking a show or a season picks all its episodes. The queue takes more at any time: pick another
-   movie while it runs and press Scan (or Make) again, and it joins the end of the queue. The messages below the
-   list show what each job is doing (drag the divider to give them more room).
+   queue is done" to scan overnight (Windows gives two minutes' notice; `shutdown -a` stops it). To scan a whole
+   library, set **Show** to "Not scanned", press Ctrl+A and Scan. In TV shows, picking a show or a season picks
+   all its episodes. The queue takes more at any time: pick another movie while it runs and press Scan (or Make)
+   again, and it joins the end of the queue. The messages below the list show what each job is doing (drag the
+   divider to give them more room).
    [Notifications](#notifications) can tell your phone when each scan is done or the queue is finished.
 3. **Review**: double-click a scanned movie. For each flag choose **Cut the scene**, **Replace a word**, **Mute a
    word** or **Leave it in**. Adjust where a cut starts and ends (it snaps to shot changes, where cuts look
-   cleanest), choose how long the sound fades (or None, for no fade), and preview the cut. When flags overlap, a cut wins: the part of a
-   scene that another flag cuts is striped on the bar, and a note says so (two overlapping cuts are made as one).
-   Make a choice for that flag anyway: until every flag has one, the movie is not counted as reviewed, and the
-   choice holds if the other cut changes later. A
-   scene you leave in is grey on the bar, a cut red. When two cuts leave less than 5 seconds of movie between them,
+   cleanest), choose how long the sound fades (or None, for no fade), and preview the cut. When flags overlap, a
+   cut wins: the part of a scene that another flag cuts is striped on the bar, and a note says so (two overlapping
+   cuts are made as one). Make a choice for that flag anyway: until every flag has one, the movie is not counted as
+   reviewed, and the choice holds if the other cut changes later. A scene you leave in is grey on the bar, a cut
+   red. When two cuts leave less than 5 seconds of movie between them,
    a note says so, and **Join with that cut** makes them one cut.
 
    **Flags of your own**, for what the scan missed or for more than one change around a scene:
@@ -207,8 +208,8 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    Your own flags are listed with the others ("your cut", "your word change"), are kept when the movie is scanned
    again, and **Remove this flag** takes one away.
 
-   Your choices are saved as you go: press **Done:
-   back to the movie list** to review the next movie, and come back to this one any time.
+   Your choices are saved as you go: press **Done: back to the movie list** to review the next movie, and come back
+   to this one any time.
 4. **Clean the language** (optional): pick the movies you have reviewed on the start screen and press **Clean the
    language...** (or, for one movie, **Clean the language (ProfMute)...** in its review screen). ProfMute's own window
    opens with those movies in its queue. Press Start there: it listens to each movie (you can walk away), then asks
@@ -222,8 +223,9 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
 
 **A whole batch, start to finish:** scan them all (overnight if you like), review them all, pick them all and press
 **Clean the language...**, then pick them all and press **Make the FamilyCut Edition**. To pick them all, set
-**Show** to "Ready to make", click a movie and press Ctrl+A: that picks every movie showing, and no others. Review before you clean the
-language: a word swap chosen afterwards is not in ProfMute's check, and that movie's language needs cleaning again.
+**Show** to "Ready to make", click a movie and press Ctrl+A: that picks every movie showing, and no others. Review
+before you clean the language: a word swap chosen afterwards is not in ProfMute's check, and that movie's language
+needs cleaning again.
 
 **A movie you don't want an edition of:** pick it (or several) and press **Forget the scan...**. Its flags, your
 choices and its language check are deleted, and it shows as "Not scanned" again, so it is out of "To review". The
@@ -317,6 +319,27 @@ password, or put an access token in the password box with no user name.
 while a topic is filled in. Anyone who knows a topic on ntfy.sh can read it, so pick a long name nobody would guess,
 or use your own server. The settings, password included, are kept only in FamilyCut's settings on your PC.
 
+## Building from source
+
+You need [uv](https://docs.astral.sh/uv/) and Windows. To run from a clone of this repository:
+
+```
+uv sync
+uv run python familycut_home.py
+```
+
+The installer is built by `build_dist.py`, which also needs [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(`winget install --id JRSoftware.InnoSetup -e`) and the installers of the two sister programs, built first in
+folders next to this one (SubSync first, then ProfMute, whose installer carries SubSync too):
+
+```
+uv run python build_dist.py
+```
+
+It compiles the small launcher (`launcher\FamilyCut.cs`), copies an explicit list of files into `dist\FamilyCut`,
+checks that nothing personal went in, and builds `dist\FamilyCut-Setup-<version>.exe` with ProfMute's and SubSync's
+installers inside (`installer\FamilyCut.iss`).
+
 ## Uninstalling
 
 Your scans, choices and settings are kept unless you tick "Also remove my scans, choices and settings". If
@@ -325,4 +348,5 @@ own); "Also remove SubSync" likewise. Your FamilyCut Editions and ProfMute Editi
 
 ## License
 
-MIT (see `LICENSE`). The programs and models it uses are listed in `THIRD-PARTY-NOTICES.md`.
+MIT, see [LICENSE](LICENSE). FamilyCut uses other open source software and models, listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
