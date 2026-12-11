@@ -50,3 +50,6 @@ The first release.
 - **An orange icon**, so FamilyCut is easy to tell apart from ProfMute (blue) and SubSync (teal) at a glance.
 - **Dark title bars** on every FamilyCut window, as in ProfMute.
 - **No sound fade** at a cut, if you choose: **None** in the sound fade box (the sound then cuts with the picture).
+- **Flags of your own** in the review screen: **Add a cut...** anywhere (as many as you need), and **Change a
+  word in the picked line** on any line under "What was said" (so a scene can be cut and a word just after it
+  replaced). They are kept when the movie is scanned again; **Remove this flag** takes one away.

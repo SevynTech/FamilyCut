@@ -5,7 +5,8 @@ A movie's results live in one JSON file, <name>.familycut.json:
   {"movie", "srt", "frames_dir", "frame_step", "duration", "flag_options" (the Settings choices it was scanned with),
    "flags": [{"id", "kind": "visual" | "dialogue", "start", "end", "reasons": [...],
               "frames": [{"t", "file", "why", "note"}] (visual), "cue", "text" (dialogue),
-              "shots": [times of shot changes near it], "cut": [start, end] (the suggested cut)}],
+              "shots": [times of shot changes near it], "cut": [start, end] (the suggested cut),
+              "own": true (a flag you added in the review screen: id "u...", reasons [OWN]; kept when scanned again)}],
    "decisions": {"<id>": {"action": "cut" | "replace" | "mute" | "leave", "cut": [start, end],
                           "words": [first, last] (word numbers in the line), "say": "spouse"}}}
 Nothing here changes the movie; cutting comes later.
@@ -21,6 +22,10 @@ from pathlib import Path
 __version__ = "1.0.0"
 HERE = Path(__file__).resolve().parent
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+OWN = "added by you"         # the reason of a flag you add yourself in the review screen
+FRAME_W = 960                # the scan's pictures: width (the AI and the review screen's thumbnails)
+HDR_TO_SDR = ("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
+              "zscale=t=bt709:m=bt709:r=tv,format=yuv420p")   # HDR pictures look grey and flat without this
 SHOT_SCORE = 0.3             # ffmpeg's scene-change score above which a frame starts a new shot (measured on frames
                              # with their brightness evened out first: dark scenes hide their cuts otherwise)
 MIN_SHOT = 0.3               # "shot changes" closer together than this (s) are a flash: only the first counts
@@ -213,6 +218,50 @@ def shot_changes(movie, a, b):
         if not shots or t - shots[-1] >= MIN_SHOT:      # a flash (muzzle, lightning) is not a new shot
             shots.append(t)
     return shots
+
+
+def own_flag(kind, start, end, flags, cue=None, text=None):
+    """A flag you add yourself in the review screen: a cut of your own (kind "visual") or a line to change a word in
+    (kind "dialogue", on subtitle line `cue`). Its id starts with "u" and is unique among `flags`."""
+    base = f"u{kind[0]}{start:.1f}"
+    ids, fid, n = {str(f["id"]) for f in flags}, base, 1
+    while fid in ids:
+        n += 1
+        fid = f"{base}-{n}"
+    f = {"id": fid, "kind": kind, "own": True, "start": round(start, 3), "end": round(end, 3), "reasons": [OWN],
+         "shots": [], "cut": [round(start, 3), round(end, 3)]}
+    if kind == "dialogue":
+        f.update(cue=cue, text=text)
+    return f
+
+
+def parse_stamp(text):
+    """"1:24:30", "84:30.5" or "5070" -> seconds, or None."""
+    parts = text.strip().split(":")
+    try:
+        nums = [float(p) for p in parts]
+    except ValueError:
+        return None
+    if not 1 <= len(nums) <= 3 or any(n < 0 for n in nums):
+        return None
+    t = 0.0
+    for n in nums:
+        t = t * 60 + n
+    return t
+
+
+def grab_frames(movie, frames, step, a, b, hdr=False):
+    """The review screen's pictures between a and b (one every `step` s, named as the scan names them) that are not
+    there yet: for a flag of your own where the scan kept none."""
+    frames = Path(frames)
+    frames.mkdir(parents=True, exist_ok=True)
+    vf = (HDR_TO_SDR + "," if hdr else "") + f"scale={FRAME_W}:-2"
+    for k in range(max(0, int(a // step)), int(b // step) + 1):
+        p = frames / f"{k:05d}.jpg"
+        if not p.exists():
+            subprocess.run([tool("ffmpeg"), "-v", "error", "-y", "-ss", f"{k * step:.3f}", "-i", str(movie),
+                            "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-vf", vf, "-q:v", "3", str(p)],
+                           capture_output=True, creationflags=NO_WINDOW)
 
 
 def flag_id(flag):

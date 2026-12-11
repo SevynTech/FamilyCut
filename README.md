@@ -189,6 +189,17 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    choice holds if the other cut changes later. A
    scene you leave in is grey on the bar, a cut red. When two cuts leave less than 5 seconds of movie between them,
    a note says so, and **Join with that cut** makes them one cut.
+
+   **Flags of your own**, for what the scan missed or for more than one change around a scene:
+   - **Add a cut...** adds a cut wherever you like: at the spot the player is on, or at a time you type (1:24:30). It
+     starts 5 seconds long; set where it starts and ends as for any cut. Add as many as you need.
+   - **Change a word in the picked line**: click a line under "What was said", press the button, then choose
+     **Replace a word** or **Mute a word** and click the word. That way a flag can be cut and a word in a line just
+     after the cut replaced too: the word change is a flag of its own, next to the cut.
+
+   Your own flags are listed with the others ("your cut", "your word change"), are kept when the movie is scanned
+   again, and **Remove this flag** takes one away.
+
    Your choices are saved as you go: press **Done:
    back to the movie list** to review the next movie, and come back to this one any time.
 4. **Clean the language** (optional): pick the movies you have reviewed on the start screen and press **Clean the

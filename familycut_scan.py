@@ -33,7 +33,7 @@ import familycut as fc
 import familycut_plex as fp
 
 STEP = 3.0                  # seconds between pictures
-FRAME_W = 960               # picture width (the AI and the review screen's thumbnails)
+FRAME_W = fc.FRAME_W        # picture width (the AI and the review screen's thumbnails)
 VISUAL_GAP = 10.0           # flagged pictures closer than this are one scene
 PARALLEL = 2                # questions in flight; llama.cpp batches them on the graphics card
 CHUNK, OVERLAP = 40, 6      # subtitle lines per question, and how many repeat from the previous chunk
@@ -530,8 +530,7 @@ class Scan:
         self.say(f"Taking a picture every {STEP:g} seconds...")
         vf = f"fps=1/{STEP:g}"
         if info["hdr"]:                 # HDR looks grey and flat to the AI unless mapped to ordinary colours
-            vf += (",zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,"
-                   "zscale=t=bt709:m=bt709:r=tv,format=yuv420p")
+            vf += "," + fc.HDR_TO_SDR
         vf += f",scale={FRAME_W}:-2"
         cmd = [fc.tool("ffmpeg"), "-hide_banner", "-nostats", "-v", "error", "-progress", "pipe:1"]
         if fc.gpu_can_encode():         # an NVIDIA card decodes much faster (the pictures come back to the CPU)
@@ -805,11 +804,23 @@ class Scan:
 
 
 def keep_decisions(old, data, say):
-    """A movie scanned again keeps the choices already made: a scene by its start, a line by its number."""
+    """A movie scanned again keeps the choices already made: a scene by its start, a line by its number. The flags you
+    added yourself are kept as they are, with their choices."""
     key = lambda f: ("dialogue", f.get("cue")) if f["kind"] == "dialogue" else ("visual", round(f["start"], 1))
-    before = {key(f): old["decisions"][str(f["id"])] for f in old.get("flags", []) if old["decisions"].get(str(f["id"]))}
+    mine = [f for f in old.get("flags", []) if f.get("own")]
+    for f in mine:
+        data["flags"].append(f)
+        if old["decisions"].get(str(f["id"])):
+            data["decisions"][f["id"]] = old["decisions"][str(f["id"])]
+    data["flags"].sort(key=lambda f: f["start"])
+    if mine:
+        say(f"  Kept {len(mine)} flag(s) of your own.")
+    before = {key(f): old["decisions"][str(f["id"])] for f in old.get("flags", [])
+              if old["decisions"].get(str(f["id"])) and not f.get("own")}
     kept = 0
     for f in data["flags"]:
+        if f.get("own"):
+            continue
         d = before.get(key(f))
         if d is not None:
             data["decisions"][f["id"]] = d
@@ -820,7 +831,8 @@ def keep_decisions(old, data, say):
     if kept:
         say(f"  Kept {kept} earlier choice(s).")
     now = {key(f) for f in data["flags"]}
-    lost = [f for f in old.get("flags", []) if old["decisions"].get(str(f["id"])) and key(f) not in now]
+    lost = [f for f in old.get("flags", []) if old["decisions"].get(str(f["id"])) and key(f) not in now
+            and not f.get("own")]
     for f in lost:
         say(f"  Not kept: your choice for the {f['kind']} flag at {fc.stamp(f['start'])} (that scene changed or is "
             f"no longer flagged): review it again.")

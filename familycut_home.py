@@ -266,7 +266,8 @@ class Home(tk.Tk):
 
     GUIDE = (("Scan", "The AI looks at the movie and reads its subtitles: 30-60 minutes for a two-hour movie, on "
                       "the graphics card."),
-             ("Review", "Decide what happens to each flagged scene, and pick any words to say instead."),
+             ("Review", "Decide what happens to each flagged scene, pick any words to say instead, and add cuts or "
+                        "word changes of your own."),
              ("Clean the language", "ProfMute takes one movie or many: pick several (Ctrl+A picks every movie "
                                     "showing) and they go to it as one batch. It listens to each, asks its questions "
                                     "together and shows each transcript."),

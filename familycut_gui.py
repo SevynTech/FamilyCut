@@ -35,6 +35,7 @@ SCREEN_W, SCREEN_H = 880, 367      # the player (2.4:1, most movies; others get 
 THUMBS = 8                         # thumbnails, in two rows
 AROUND = 3.0                       # seconds played before and after the cut
 PREVIEW_SIDE = 5.0                 # seconds kept on each side of the cut in "Preview the cut"
+NEW_CUT = 5.0                      # seconds a cut of your own starts with (Add a cut...)
 NEAR_GAP = 5.0                     # two cuts closer than this leave too little movie between them (a warning)
 
 
@@ -131,6 +132,8 @@ class Review(tk.Tk):
         self.current = None
         self.thumb_refs = []
         self.word_pick = None            # (first, last) word numbers while choosing words
+        self.picked_line = None          # the line clicked in "What was said" (Change a word in the picked line)
+        self.preparing = set()           # flags of your own still getting their shot changes and pictures
         self.title(f"FamilyCut - {Path(self.movie).stem}")
         self.geometry("1400x800")
         fc.restore_window(self, "review_window", zoomed=True)   # maximized, until you choose otherwise
@@ -228,6 +231,7 @@ class Review(tk.Tk):
         self.pos_label.pack(side="left", padx=8)
         ttk.Button(ctl, text="Set cut start here", command=lambda: self.cut_here(0)).pack(side="left")
         ttk.Button(ctl, text="Set cut end here", command=lambda: self.cut_here(1)).pack(side="left", padx=4)
+        ttk.Button(ctl, text="Add a cut...", command=self.add_cut).pack(side="left", padx=(12, 0))
 
         play = ttk.Frame(parent)
         play.pack(anchor="w", pady=(8, 0))
@@ -278,6 +282,15 @@ class Review(tk.Tk):
         self.lines.tag_configure("word")
         self.lines.tag_bind("word", "<Enter>", lambda e: self.lines.configure(cursor="hand2"))
         self.lines.tag_bind("word", "<Leave>", lambda e: self.lines.configure(cursor="arrow"))
+        self.lines.tag_configure("linepick", background="#33415a")
+        self.lines.tag_bind("line", "<Enter>", lambda e: self.lines.configure(cursor="hand2"))
+        self.lines.tag_bind("line", "<Leave>", lambda e: self.lines.configure(cursor="arrow"))
+        row_w = ttk.Frame(parent)
+        row_w.pack(anchor="w", pady=(4, 0))
+        self.word_btn = ttk.Button(row_w, text="Change a word in the picked line", command=self.change_word)
+        self.word_btn.pack(side="left")
+        self.word_note = ttk.Label(row_w, style="Muted.TLabel")
+        self.word_note.pack(side="left", padx=8)
 
         choice = ttk.Frame(parent)
         choice.pack(anchor="w", pady=(12, 0), fill="x")
@@ -290,6 +303,7 @@ class Review(tk.Tk):
             r = ttk.Radiobutton(row, text=ACTION_TEXT[a], value=a, variable=self.action, command=self.chose)
             r.pack(side="left", padx=(0, 14))
             self.radios[a] = r
+        self.remove_btn = ttk.Button(row, text="Remove this flag", command=self.remove_own)   # flags of your own
         say = ttk.Frame(choice)
         say.pack(anchor="w", pady=(4, 0))
         ttk.Label(say, text="Say instead:").pack(side="left")
@@ -494,6 +508,8 @@ class Review(tk.Tk):
 
     # ------------------------------------------------------------------ list
     def describe(self, f):
+        if f.get("own"):
+            return "your cut" if f["kind"] == "visual" else "your word change: \u201c" + f["text"][:30] + "\u201d"
         if f["kind"] == "visual":
             return ", ".join(fc.reason_text(r) for r in f["reasons"])
         return fc.reason_text(f["reasons"][0]).split(":")[0] + ": \u201c" + f["text"][:40] + "\u201d"
@@ -536,10 +552,16 @@ class Review(tk.Tk):
         self.current = f
         d = self.decision(f)
         n = self.flags.index(f) + 1
-        kind = "seen on screen" if f["kind"] == "visual" else "said"
+        kind = ("added by you" if f.get("own") else "seen on screen" if f["kind"] == "visual" else "said")
         self.head.configure(text=f"Scene {n} of {len(self.flags)}  ·  {fc.stamp(f['start'])} - "
                                  f"{fc.stamp(f['end'])}  ·  {kind}")
-        self.why.configure(text="Flagged for: " + "; ".join(fc.reason_text(r) for r in f["reasons"]))
+        self.why.configure(text=("A cut of your own." if f["kind"] == "visual" else "A word change of your own.")
+                           if f.get("own") else "Flagged for: " + "; ".join(fc.reason_text(r) for r in f["reasons"]))
+        self.picked_line = None
+        if f.get("own"):
+            self.remove_btn.pack(side="left", padx=(10, 0))
+        else:
+            self.remove_btn.pack_forget()
         self.word_pick = tuple(d["words"]) if d.get("words") else None
         self.action.set(d.get("action") or "")
         self.say.set(d.get("say", ""))
@@ -611,10 +633,16 @@ class Review(tk.Tk):
         near = [(i, c) for i, c in enumerate(self.cues) if c[1] >= a - 4 and c[0] <= b + 4]
         if not near:
             t.insert("end", "(no subtitles in this stretch)", "time")
+        words_now = self.action.get() in ("replace", "mute")
         for i, (s, e, text) in near:
-            t.insert("end", fc.stamp(s) + "   ", "time")
             mine = f["kind"] == "dialogue" and i == f["cue"]
-            if mine:
+            line = () if mine and words_now else ("line", f"line{i}") + (("linepick",) if i == self.picked_line else ())
+            if line:
+                t.tag_bind(f"line{i}", "<Button-1>", lambda e, i=i: self.pick_line(i))
+            t.insert("end", fc.stamp(s) + "   ", ("time",) + line)
+            if mine and not words_now:
+                t.insert("end", text, ("flagged",) + line)
+            elif mine:
                 for w, word in enumerate(text.split()):
                     tags = ["flagged", "word", f"w{w}"]
                     if self.word_pick and self.word_pick[0] <= w <= self.word_pick[1]:
@@ -623,9 +651,10 @@ class Review(tk.Tk):
                     t.tag_bind(f"w{w}", "<Button-1>", lambda e, w=w: self.pick_word(w, e))
                     t.insert("end", " ", "flagged")
             else:
-                t.insert("end", text)
+                t.insert("end", text, line)
             t.insert("end", "\n")
         t.configure(state="disabled")
+        self.show_word_button()
 
     def pick_word(self, w, event):
         if self.action.get() not in ("replace", "mute"):
@@ -723,7 +752,11 @@ class Review(tk.Tk):
         self.say_entry.configure(state="normal" if act == "replace" else "disabled")
         words = self.cues[f["cue"]][2].split() if f["kind"] == "dialogue" and self.cues else []
         picked = " ".join(words[self.word_pick[0]:self.word_pick[1] + 1]) if self.word_pick and words else ""
-        if f["kind"] == "visual":
+        if f.get("own") and f["kind"] == "visual":
+            hint = "A cut of your own: set where it starts and ends as for any cut."
+        elif f.get("own") and audio_ok:
+            hint = "Choose Replace a word or Mute a word, then click the word in the highlighted line."
+        elif f["kind"] == "visual":
             hint = "Something seen on screen: it can be cut or left in."
         elif not audio_ok:
             hint = "Replacing or muting a word needs the audio option (ProfMute); it was not found on this PC."
@@ -746,10 +779,158 @@ class Review(tk.Tk):
         self.hint.configure(text=hint)
         self.show_overlap()
 
+    # ------------------------------------------------------------------ flags of your own
+    def pick_line(self, i):
+        """A line clicked in "What was said": the one Change a word in the picked line works on."""
+        self.picked_line = None if self.picked_line == i else i
+        self.show_lines()
+
+    def show_word_button(self):
+        if self.profmute is None:
+            self.word_btn.state(["disabled"])
+            self.word_note.configure(text="(needs ProfMute)")
+        elif self.picked_line is None:
+            self.word_btn.state(["disabled"])
+            self.word_note.configure(text="Click a line to pick it.")
+        else:
+            self.word_btn.state(["!disabled"])
+            self.word_note.configure(text="")
+
+    def change_word(self):
+        """A flag of your own on the picked line, to replace or mute a word in it (another flag's line too: that flag
+        keeps its own choice, a cut for example)."""
+        i = self.picked_line
+        if i is None or not (0 <= i < len(self.cues)):
+            return
+        there = next((f for f in self.flags if f.get("own") and f["kind"] == "dialogue" and f.get("cue") == i), None)
+        if there:
+            return self.select(there)
+        s, e, text = self.cues[i]
+        self.add_flag(fc.own_flag("dialogue", s, e, self.flags, cue=i, text=text), None)
+
+    def add_cut(self):
+        """A cut of your own, starting where the player is (or at a time you type), NEW_CUT seconds long to begin
+        with; its ends are then set as for any cut."""
+        p = self.player
+        if p and p.embedded and self.mode == "scene" and p.pos is not None:
+            start = p.pos
+        else:
+            start = self.decision()["cut"][1] if self.current else 0.0
+        t = self.ask_time(start)
+        if t is None:
+            return
+        end = min(t + NEW_CUT, float(self.data.get("duration") or t + NEW_CUT))
+        if end - t < 0.5:
+            return messagebox.showinfo("FamilyCut", "That is past the end of the movie.", parent=self)
+        self.add_flag(fc.own_flag("visual", t, end, self.flags), "cut")
+
+    def ask_time(self, start):
+        """Where the new cut starts: a small window with the time, h:mm:ss. -> seconds, or None."""
+        win = tk.Toplevel(self)
+        win.title("Add a cut")
+        win.configure(bg=DARK["bg"])
+        win.transient(self)
+        win.resizable(False, False)
+        box = ttk.Frame(win, padding=16)
+        box.pack()
+        ttk.Label(box, text="Start the new cut at (h:mm:ss):").grid(row=0, column=0, sticky="w")
+        text = tk.StringVar(value=fc.stamp(start, True))
+        entry = ttk.Entry(box, textvariable=text, width=12, font=("Segoe UI", 11))
+        entry.grid(row=0, column=1, padx=8)
+        note = ttk.Label(box, style="Muted.TLabel", wraplength=380, justify="left",
+                         text=f"It starts {NEW_CUT:g} s long. Then set where it starts and ends as for any cut "
+                              "(Play the scene, Set cut start here, the numbers).")
+        note.grid(row=1, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        answer = []
+
+        def ok(_e=None):
+            t = fc.parse_stamp(text.get())
+            if t is None:
+                return note.configure(text="Type a time like 1:24:30.", style="Why.TLabel")
+            answer.append(t)
+            win.destroy()
+        row = ttk.Frame(box)
+        row.grid(row=2, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Button(row, text="Add the cut", style="Big.TButton", command=ok).pack(side="left")
+        ttk.Button(row, text="Cancel", command=win.destroy).pack(side="left", padx=(6, 0))
+        win.bind("<Return>", ok)
+        win.bind("<Escape>", lambda e: win.destroy())
+        entry.focus_set()
+        entry.select_range(0, "end")
+        win.grab_set()
+        self.wait_window(win)
+        return answer[0] if answer else None
+
+    def add_flag(self, f, action):
+        self.flags.append(f)
+        self.flags.sort(key=lambda x: x["start"])
+        self.data["decisions"][f["id"]] = {"cut": list(f["cut"]), **({"action": action} if action else {})}
+        self.save()
+        self.fill_list()
+        self.select(f)
+        self.saved.configure(text="Saved.")
+        self.prepare_own(f)
+
+    def select(self, f):
+        self.tree.selection_set(str(f["id"]))
+        self.tree.see(str(f["id"]))
+
+    def prepare_own(self, f):
+        """A flag of your own gets, in the background, the shot changes near it (the ⏮ ⏭ buttons) and the pictures
+        around it the scan did not keep."""
+        fid, (a, b) = str(f["id"]), f["cut"]
+        self.preparing.add(fid)
+        movie, frames, step = self.movie, self.frames, self.step
+        hdr = bool((self.data.get("video") or {}).get("hdr"))
+
+        def work():
+            try:
+                shots = fc.shot_changes(movie, a - fc.SHOT_REACH, b + fc.SHOT_REACH)
+            except Exception:
+                shots = []
+            try:
+                if str(frames) not in ("", "."):
+                    fc.grab_frames(movie, frames, step, a - 30, b + 30, hdr)
+            except Exception:
+                pass
+            try:
+                self.after(0, lambda: self.own_ready(f, shots))
+            except (RuntimeError, tk.TclError):
+                pass                                  # the window was closed meanwhile
+        threading.Thread(target=work, daemon=True).start()
+
+    def own_ready(self, f, shots):
+        self.preparing.discard(str(f["id"]))
+        if f not in self.flags:
+            return
+        f["shots"] = shots
+        self.save()
+        if self.current is f:
+            self.show_thumbs()
+
+    def remove_own(self):
+        f = self.current
+        if not (f and f.get("own")):
+            return
+        what = "cut" if f["kind"] == "visual" else "word change"
+        if not messagebox.askyesno("FamilyCut", f"Remove this {what} of your own ({fc.stamp(f['start'])})?",
+                                   parent=self):
+            return
+        i = self.flags.index(f)
+        self.flags.remove(f)
+        self.data["decisions"].pop(str(f["id"]), None)
+        self.current = None
+        self.save()
+        self.fill_list()
+        self.saved.configure(text="Removed.")
+        if self.flags:
+            self.select(self.flags[min(i, len(self.flags) - 1)])
+
     # ------------------------------------------------------------------ choices
     def chose(self):
         self.save_choice()
         self.update_choices()
+        self.show_lines()                  # the flagged line's words are clickable only to replace or mute
         self.show_thumbs()                 # red (cut) or grey (left in)
 
     def save_choice(self):
@@ -777,7 +958,9 @@ class Review(tk.Tk):
         if by is None:
             t = fc.neighbour_shot(self.current, d["cut"][end], direction)
             if t is None:
-                self.play_note.configure(text="No more shot changes known in that direction.")
+                self.play_note.configure(text="Still looking for the shot changes near this cut: try again in a "
+                                              "moment." if str(self.current["id"]) in self.preparing else
+                                         "No more shot changes known in that direction.")
                 return
         else:
             t = round(d["cut"][end] + direction * by, 3)
@@ -856,6 +1039,8 @@ class Review(tk.Tk):
         except (OSError, ValueError):
             fresh = dict(self.data)
         fresh["decisions"] = self.data["decisions"]
+        fresh["flags"] = sorted([f for f in fresh.get("flags", []) if not f.get("own")]
+                                + [f for f in self.flags if f.get("own")], key=lambda f: f["start"])
         if self.took_language and self.data.get("language"):
             fresh["language"] = {**(fresh.get("language") or {}), **self.data["language"]} \
                 if (fresh.get("language") or {}).get("review") == self.data["language"].get("review") \
