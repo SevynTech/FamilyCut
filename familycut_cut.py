@@ -27,6 +27,7 @@ How:
 import argparse
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -327,6 +328,10 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
         color = ["-color_primaries", "bt2020", "-color_trc", "smpte2084" if hdr == "pq" else "arib-std-b67",
                  "-colorspace", "bt2020nc", "-color_range", "tv"]
     work = out.with_name(out.stem + ".log")
+    # encoded as "<edition>.part" and put in place only once complete: a stopped or failed make leaves no broken
+    # FamilyCut Edition for Plex to list (and one being made again stays as it was until the new one is done)
+    unfinished = out.with_name(out.name + ".part")
+    unfinished.unlink(missing_ok=True)
     enc = [fc.tool("ffmpeg"), "-y", "-nostats", "-progress", "pipe:1"] + seek + [
         "-i", str(movie),
         "-f", "f32le", "-ar", str(rate)] + (["-ch_layout", layout] if layout else ["-ac", str(channels)]) + [
@@ -337,7 +342,7 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
         "-c:a", "aac", "-b:a", str(bitrate),
         "-map_metadata", "-1", "-map_chapters", "-1", "-metadata", f"title={movie.stem} ({EDITION})",
         "-metadata:s:a:0", f"language={(audio.get('tags') or {}).get('language', 'und')}",
-        "-max_muxing_queue_size", "4096", str(out)]
+        "-max_muxing_queue_size", "4096", "-f", "matroska", str(unfinished)]
     dec = [fc.tool("ffmpeg"), "-v", "error", "-ss", f"{start:.6f}", "-i", str(sound), "-map", "0:a:0", "-vn",
            "-af", "aresample=async=1:first_pts=0", "-f", "f32le", "-ac", str(channels), "-ar", str(rate), "pipe:1"]
     # (decoded from `start`: sample 0 of the pipe is sample a0 of the movie; ProfMute's cleaned sound is decoded
@@ -375,7 +380,9 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
             e.stdin.close()
         code = e.wait()
     if code:
+        unfinished.unlink(missing_ok=True)
         sys.exit(f"The encoder failed (exit {code}); see {work}")
+    os.replace(unfinished, out)
     # subtitles (ProfMute's clean ones when it cleaned the sound), on the cut copy's time
     srt_text, dropped = None, []
     if cues:

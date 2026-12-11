@@ -24,7 +24,8 @@ The first release.
   it is, so it takes minutes instead of a long encode.
 - **FamilyCut Editions** as Plex editions, with subtitles that follow the cuts; HDR stays HDR; CPU or graphics card.
   A subtitle line partly inside a cut stays at the join when at least 35% of it is left; the line a scene was cut
-  for never stays.
+  for never stays. An edition is put in place only once it is complete (it is made as `<edition>.mkv.part`
+  first), so a stopped or failed make leaves no broken edition for Plex to list.
 - **What to flag** (Settings): sex scenes and nudity always; everything else is a choice, and every choice about
   couples is the same for a man and a woman as for two men or two women (any kiss, or only a passionate or long
   one). Also: dialogue about a same-sex relationship or sexual orientation, sexual talk whoever it is about, and

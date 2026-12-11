@@ -247,8 +247,7 @@ def write_profmute_edition(data, out, say=print):
             del cmd[i:i + 2]
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.unlink(missing_ok=True)
-    cmd += ["--out", str(out)]
+    cmd += ["--out", str(out)]       # ProfMute writes it as "<edition>.part" and puts it in place once complete
     say("ProfMute writes the FamilyCut Edition with the clean language (a few minutes; longer when it speaks clean "
         "words)...")
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")

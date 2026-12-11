@@ -812,6 +812,11 @@ class Home(tk.Tk):
         else:
             state = "failed"
         job["state"] = state
+        if job["kind"] == "make" and state != "done":     # the half-made edition ("<edition>.part"; see familycut_cut)
+            try:
+                Path(str(fc.family_copy_path(job["movie"], fc.load_libraries())) + ".part").unlink(missing_ok=True)
+            except OSError:
+                pass
         self.qtree.set(job["id"], "state", state.capitalize())
         self.bar.configure(value=1.0 if state == "done" else 0)
         if state == "failed":
