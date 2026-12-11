@@ -697,6 +697,9 @@ class Review(tk.Tk):
                     ", whatever is chosen here." if part.startswith("All") else "; Leave it in keeps only the rest."))
             else:
                 lines.append(f"{part} is already cut by {who} (striped on the bar).")
+        if lines and not act:       # no choice yet: the movie is not reviewed until there is one
+            lines.append("Choose anyway: the movie counts as reviewed, and the choice holds if that other cut "
+                         "changes.")
         near = self.near_cuts()
         for f, oa, ob, gap in near:
             side = "before" if ob < a else "after"
