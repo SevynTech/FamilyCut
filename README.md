@@ -197,8 +197,10 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
    cleanest), choose how long the sound fades (or None, for no fade), and preview the cut. When flags overlap, a
    cut wins: the part of a scene that another flag cuts is striped on the bar, and a note says so (two overlapping
    cuts are made as one). Make a choice for that flag anyway: until every flag has one, the movie is not counted as
-   reviewed, and the choice holds if the other cut changes later. A scene you leave in is grey on the bar, a cut
-   red. When two cuts leave less than 5 seconds of movie between them,
+   reviewed, and the choice holds if the other cut changes later. For **Replace a word** or **Mute a word**, click
+   the word under "What was said"; Ctrl- or Shift-click to take more words (the words in between come too, as one
+   phrase replaces them), and Ctrl-click the first or last picked word to take it off. A scene you leave in is grey
+   on the bar, a cut red. When two cuts leave less than 5 seconds of movie between them,
    a note says so, and **Join with that cut** makes them one cut. Ctrl-click (or Shift-click) more flags in the list
    to see all their cuts on the bar at once: it then runs from the first picked cut to the last, **Play the scene**
    plays all of it, and the scene you clicked last (its cut has a white edge) is the one your choices apply to.

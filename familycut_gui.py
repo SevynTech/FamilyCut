@@ -276,6 +276,11 @@ class Review(tk.Tk):
         self.lines = tk.Text(parent, height=8, bg=DARK["field"], fg=DARK["fg"], relief="flat", wrap="word",
                              font=("Segoe UI", 11), padx=8, pady=6, cursor="arrow", insertwidth=0)
         self.lines.pack(fill="x")
+        # words and lines are picked by clicking them (their tag bindings): the box's own text selection (drag,
+        # Shift-, Ctrl-, double-click) would paint them blue over the picked words, so it is switched off
+        for ev in ("<Button-1>", "<B1-Motion>", "<Shift-Button-1>", "<Control-Button-1>", "<Double-Button-1>",
+                   "<Triple-Button-1>", "<Shift-B1-Motion>", "<Control-B1-Motion>", "<B1-Leave>"):
+            self.lines.bind(ev, lambda e: "break")
         self.lines.tag_configure("time", foreground=DARK["muted"], font=("Consolas", 10))
         self.lines.tag_configure("flagged", background="#3a2a0a")
         self.lines.tag_configure("pick", background=DARK["pick"], foreground="white")
@@ -710,8 +715,18 @@ class Review(tk.Tk):
     def pick_word(self, w, event):
         if self.action.get() not in ("replace", "mute"):
             return
-        if self.word_pick and event.state & 0x0001:                # shift-click: extend
-            self.word_pick = (min(self.word_pick[0], w), max(self.word_pick[1], w))
+        first, last = self.word_pick or (None, None)
+        if self.word_pick and event.state & 0x0004 and first <= w <= last:  # Ctrl-click a picked word: take it off
+            if first == last:
+                self.word_pick = None
+            elif w in (first, last):                                     # (from either end: the words stay together,
+                self.word_pick = (first + 1, last) if w == first else (first, last - 1)  # as one phrase replaces them)
+            else:
+                self.play_note.configure(text="The picked words go together (one phrase replaces them): take words off "
+                                              "from either end.")
+                return
+        elif self.word_pick and event.state & 0x0005:                    # Shift- or Ctrl-click: add, with those between
+            self.word_pick = (min(first, w), max(last, w))
         else:
             self.word_pick = (w, w)
         self.save_choice()
@@ -814,8 +829,9 @@ class Review(tk.Tk):
         else:
             hint = ""
         if act in ("replace", "mute"):
-            hint = (f"Word(s) chosen: \u201c{picked}\u201d. Click another word to change it; shift-click to take "
-                    "several." if picked else "Click the word in the highlighted line (shift-click to take several).")
+            hint = (f"Word(s) chosen: \u201c{picked}\u201d. Click another word to change it; Ctrl- or Shift-click to "
+                    "add words (Ctrl-click a picked one to take it off)." if picked else
+                    "Click the word in the highlighted line (Ctrl- or Shift-click to take several).")
             if act == "replace":
                 hint += ("  ProfMute says your word in the actor's voice; if it does not come out right, the spot is "
                          "muted instead.")
