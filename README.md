@@ -199,7 +199,9 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
    cuts are made as one). Make a choice for that flag anyway: until every flag has one, the movie is not counted as
    reviewed, and the choice holds if the other cut changes later. A scene you leave in is grey on the bar, a cut
    red. When two cuts leave less than 5 seconds of movie between them,
-   a note says so, and **Join with that cut** makes them one cut.
+   a note says so, and **Join with that cut** makes them one cut. Ctrl-click (or Shift-click) more flags in the list
+   to see all their cuts on the bar at once: it then runs from the first picked cut to the last, **Play the scene**
+   plays all of it, and the scene you clicked last (its cut has a white edge) is the one your choices apply to.
 
    **Flags of your own**, for what the scan missed or for more than one change around a scene:
    - **Add a cut...** adds a cut wherever you like: at the spot the player is on, or at a time you type (1:24:30). It

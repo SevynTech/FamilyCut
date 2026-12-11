@@ -160,12 +160,12 @@ class Review(tk.Tk):
         left.pack(side="left", fill="y")
         ttk.Label(left, text="Flagged scenes", style="Head.TLabel").pack(anchor="w", pady=(0, 6))
         self.tree = ttk.Treeview(left, columns=("time", "what", "choice"), show="headings", height=30,
-                                 selectmode="browse")
+                                 selectmode="extended")  # Ctrl/Shift-click: several cuts on the seek bar
         for col, text, w in (("time", "Time", 70), ("what", "What", 200), ("choice", "Your choice", 80)):
             self.tree.heading(col, text=text)
             self.tree.column(col, width=w, anchor="w")
         self.tree.pack(fill="y", expand=True)
-        self.tree.bind("<<TreeviewSelect>>", lambda e: self.show(self.selected()))
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.picked_changed())
         self.progress = ttk.Label(left, style="Muted.TLabel")
         self.progress.pack(anchor="w", pady=(6, 0))
 
@@ -381,17 +381,33 @@ class Review(tk.Tk):
         c.create_rectangle(8, 14, w - 8, 30, fill="#3a3a3a", outline="")
         if self.current and self.mode != "preview":
             a, b = self.decision()["cut"]
-            others = [(max(lo, oa), min(hi, ob)) for _, oa, ob in self.other_cuts() if ob > lo and oa < hi]
-            c.create_rectangle(x(max(lo, a)), 14, x(min(hi, b)), 30, outline="",
-                               fill=DARK["cut"] if self.cutting() else DARK["kept"])
+            picked = [f for f in self.picked_flags() if f is not self.current]
+            others = [(max(lo, oa), min(hi, ob)) for f, oa, ob in self.other_cuts()
+                      if ob > lo and oa < hi and f not in picked]
             for oa, ob in others:                                # cut by another flag: dark red, striped
                 x0, x1 = x(oa), x(ob)
                 c.create_rectangle(x0, 14, x1, 30, fill=DARK["other_cut"], outline="")
                 for sx in range(int(x0) - 16, int(x1), 7):
                     c.create_line(max(x0, sx), 30 - (max(x0, sx) - sx), min(x1, sx + 16), 30 - (min(x1, sx + 16) - sx),
                                   fill=DARK["bg"], width=2)
-            c.create_text(x(a), 40, text=fc.stamp(a, True), fill=DARK["muted"], font=("Consolas", 8))
-            c.create_text(x(b), 40, text=fc.stamp(b, True), fill=DARK["muted"], font=("Consolas", 8))
+            for f in picked:                                     # the other picked flags (Ctrl/Shift-click): solid
+                pa, pb = self.cut_of(f)
+                act = (self.data["decisions"].get(str(f["id"])) or {}).get("action")
+                c.create_rectangle(x(max(lo, pa)), 14, x(min(hi, pb)), 30, outline="",
+                                   fill=DARK["cut"] if act in ("cut", None, "") else DARK["kept"])
+            c.create_rectangle(x(max(lo, a)), 14, x(min(hi, b)), 30, fill=DARK["cut"] if self.cutting() else DARK["kept"],
+                               outline="white" if picked else "", width=2 if picked else 1)
+            taken = []                                           # the times under the bar, never on top of each other:
+            for pa, pb in [(a, b)] + [self.cut_of(f) for f in picked]:          # this scene's first, then the others
+                one, two = fc.stamp(pa, True), fc.stamp(pb, True)
+                marks = [(x(pa), one), (x(pb), two)] if x(pb) - x(pa) > 7 * (len(one) + len(two)) / 2 + 8 else \
+                    [((x(pa) + x(pb)) / 2, f"{one} - {two}")]   # a narrow cut: one label for both ends
+                for mx, text in marks:
+                    half = 3.5 * len(text) + 4
+                    mx = min(max(mx, half), w - half)            # inside the bar, not cut off at its ends
+                    if all(mx + half < l or mx - half > r for l, r in taken):
+                        taken.append((mx - half, mx + half))
+                        c.create_text(mx, 40, text=text, fill=DARK["muted"], font=("Consolas", 8))
         elif self.mode == "preview" and self.preview_at is not None:
             c.create_line(x(self.preview_at), 10, x(self.preview_at), 34, fill=DARK["cut"], width=3)
             c.create_text(x(self.preview_at), 40, text="the cut", fill=DARK["muted"], font=("Segoe UI", 8))
@@ -442,8 +458,14 @@ class Review(tk.Tk):
         self.play_note.configure(text=f"Cut {'start' if end == 0 else 'end'} set to {fc.stamp(new[end], True)}.")
 
     def scene_span(self):
-        a, b = self.decision()["cut"]
-        return a - AROUND, b + AROUND
+        """The stretch played and shown on the seek bar: the cut and AROUND seconds either side; with several flags
+        picked, from the first of their cuts to the last."""
+        cuts = [self.decision()["cut"]] + [self.cut_of(f) for f in self.picked_flags() if f is not self.current]
+        return min(a for a, _ in cuts) - AROUND, max(b for _, b in cuts) + AROUND
+
+    def cut_of(self, f):
+        """A flag's cut as chosen (or as flagged), without adding a decision for it."""
+        return (self.data["decisions"].get(str(f["id"])) or {}).get("cut") or f["cut"]
 
     def play_scene(self, start=None):
         if not (self.player and self.current):
@@ -451,8 +473,11 @@ class Review(tk.Tk):
         lo, hi = self.scene_span()
         self.mode, self.span = "scene", (lo, hi)
         self.player.play(self.movie, lo if start is None else start, hi)
-        self.play_note.configure(text=f"Playing {fc.stamp(lo)} - {fc.stamp(hi)} ({AROUND:.0f} s either side of "
-                                      "the cut, which is red on the bar). Space pauses; the arrow keys step one frame.")
+        n = len(self.picked_flags())
+        self.play_note.configure(text=f"Playing {fc.stamp(lo)} - {fc.stamp(hi)} (" + (
+            f"the {n} picked scenes' cuts are on the bar; this scene's has a white edge" if n > 1 else
+            f"{AROUND:.0f} s either side of the cut, which is red on the bar") +
+            "). Space pauses; the arrow keys step one frame.")
 
     def play_from(self, t):
         lo, hi = self.scene_span()
@@ -527,8 +552,34 @@ class Review(tk.Tk):
         self.progress.configure(text=f"{done} of {len(self.flags)} decided")
 
     def selected(self):
+        """The flag being worked on: the one last clicked among those picked (Ctrl/Shift-click picks several, so
+        that all their cuts are shown on the seek bar)."""
         sel = self.tree.selection()
-        return next((f for f in self.flags if str(f["id"]) == sel[0]), None) if sel else None
+        if not sel:
+            return None
+        focus = self.tree.focus()
+        iid = focus if focus in sel else sel[0]
+        return next((f for f in self.flags if str(f["id"]) == iid), None)
+
+    def picked_flags(self):
+        sel = set(self.tree.selection())
+        return [f for f in self.flags if str(f["id"]) in sel]
+
+    def picked_changed(self):
+        f = self.selected()
+        if f is None:
+            return
+        if f is not self.current:
+            return self.show(f)
+        self.stop()                                   # another flag picked or unpicked: only the seek bar changes
+        self.span = self.scene_span()
+        self.picked_note()
+
+    def picked_note(self):
+        n = len(self.picked_flags())
+        self.play_note.configure(text=f"{n} scenes picked: all their cuts are on the bar (this scene's has a white "
+                                      "edge), and Play the scene plays from the first to the last. Your choices "
+                                      "apply to this scene." if n > 1 else "")
 
     def go(self, delta):
         if not self.current:
@@ -566,7 +617,7 @@ class Review(tk.Tk):
         self.action.set(d.get("action") or "")
         self.say.set(d.get("say", ""))
         self.span = self.scene_span()
-        self.play_note.configure(text="")
+        self.picked_note()
         self.show_cut()
         self.show_lines()
         self.show_thumbs()

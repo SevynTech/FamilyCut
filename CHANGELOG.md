@@ -15,7 +15,7 @@ The first release.
 - **Review screen**: every flag with pictures, the lines spoken and a built-in player; cuts snap to shot changes,
   with a sound fade of your choice and a preview of the cut. Where flags overlap, the part another flag cuts is
   striped on the bar, with a note; a scene left in is grey, and two cuts less than 5 seconds apart can be joined
-  into one (**Join with that cut**). **Done: back to the movie list** to review the next movie, or **Done: make the
+  into one (**Join with that cut**). Ctrl- or Shift-click several flags to see all their cuts on the bar at once. **Done: back to the movie list** to review the next movie, or **Done: make the
   FamilyCut Edition**.
 - **Clean the language** with ProfMute's own review, in the open; ProfMute comes with FamilyCut. Pick several
   movies on the start screen and ProfMute takes them as one batch: it listens to each, asks its questions together
