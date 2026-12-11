@@ -183,7 +183,7 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
    [Notifications](#notifications) can tell your phone when each scan is done or the queue is finished.
 3. **Review**: double-click a scanned movie. For each flag choose **Cut the scene**, **Replace a word**, **Mute a
    word** or **Leave it in**. Adjust where a cut starts and ends (it snaps to shot changes, where cuts look
-   cleanest), choose how long the sound fades, and preview the cut. When flags overlap, a cut wins: the part of a
+   cleanest), choose how long the sound fades (or None, for no fade), and preview the cut. When flags overlap, a cut wins: the part of a
    scene that another flag cuts is striped on the bar, and a note says so (two overlapping cuts are made as one).
    Make a choice for that flag anyway: until every flag has one, the movie is not counted as reviewed, and the
    choice holds if the other cut changes later. A
@@ -256,7 +256,7 @@ so making it again needs no new scan.
 
 - The picture is encoded again (on the CPU by default: about the original's size; or on the graphics card, about
   twice as fast and twice as big, in Settings). HDR movies stay HDR.
-- The sound fades out and back in at every cut, and stays exactly in step with the picture.
+- The sound fades out and back in at every cut (unless you choose no fade), and stays exactly in step with the picture.
 - Subtitles are moved to match the cuts; lines inside a cut are dropped. A line partly inside a cut stays, shown at
   the join for the time it has left, when at least 35% of it is left; with less, it is dropped. A line you flagged
   and chose to cut the scene for is always dropped once its cut reaches it, so its words are never read after the

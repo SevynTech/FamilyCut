@@ -256,7 +256,7 @@ class Review(tk.Tk):
         row_f.pack(anchor="w", pady=(8, 0))
         ttk.Label(row_f, text="Sound fade at the cut").pack(side="left")
         self.fade = tk.StringVar()
-        fade_box = ttk.Combobox(row_f, textvariable=self.fade, values=[f"{x:g} s" for x in fc.FADES], width=6,
+        fade_box = ttk.Combobox(row_f, textvariable=self.fade, values=[fc.fade_text(x) for x in fc.FADES], width=6,
                                 state="readonly", font=("Segoe UI", 11))
         fade_box.pack(side="left", padx=8)
         fade_box.bind("<<ComboboxSelected>>", lambda e: self.set_fade())
@@ -469,9 +469,10 @@ class Review(tk.Tk):
                    "-ss", f"{a - before:.3f}", "-t", f"{before:.3f}", "-i", self.movie,
                    "-ss", f"{b:.3f}", "-t", f"{side:.3f}", "-i", self.movie,
                    "-filter_complex", "[0:v]scale=1280:-2,setsar=1[v0];[1:v]scale=1280:-2,setsar=1[v1];"
-                                      "[0:a:0]aformat=channel_layouts=stereo,"
-                                      f"afade=t=out:st={max(0, before - fade):.3f}:d={fade}:curve=tri[a0];"
-                                      f"[1:a:0]aformat=channel_layouts=stereo,afade=t=in:st=0:d={fade}:curve=tri[a1];"
+                                      "[0:a:0]aformat=channel_layouts=stereo"
+                                      + (f",afade=t=out:st={max(0, before - fade):.3f}:d={fade}:curve=tri" if fade else "")
+                                      + "[a0];[1:a:0]aformat=channel_layouts=stereo"
+                                      + (f",afade=t=in:st=0:d={fade}:curve=tri" if fade else "") + "[a1];"
                                       "[v0][a0][v1][a1]concat=n=2:v=1:a=1[v][a]",
                    "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", str(out)]
             r = subprocess.run(cmd, capture_output=True, text=True, creationflags=fc.NO_WINDOW)
@@ -488,7 +489,8 @@ class Review(tk.Tk):
         self.mode, self.span, self.preview_at = "preview", (0.0, before + side), before
         self.player.play(out)
         self.play_note.configure(text=f"Preview: {before:.0f} s before the cut, then straight on from {fc.stamp(b)} "
-                                      f"(the cut is the red mark, with a {fade:g} s sound fade out and in).")
+                                      "(the cut is the red mark, " + (f"with a {fade:g} s sound fade out and in)."
+                                                                      if fade else "with no sound fade)."))
 
     # ------------------------------------------------------------------ list
     def describe(self, f):
@@ -553,10 +555,10 @@ class Review(tk.Tk):
         self.cut_a.configure(text=fc.stamp(a, True))
         self.cut_b.configure(text=fc.stamp(b, True))
         self.cut_len.configure(text=f"{b - a:.1f} s cut")
-        self.fade.set(f"{fc.fade_of(self.decision()):g} s")
+        self.fade.set(fc.fade_text(fc.fade_of(self.decision())))
 
     def set_fade(self):
-        self.decision()["fade"] = float(self.fade.get().split()[0])
+        self.decision()["fade"] = {fc.fade_text(x): x for x in fc.FADES}.get(self.fade.get(), fc.DEFAULT_FADE)
         self.save()
         self.saved.configure(text="Saved.")
         self.update_choices()
@@ -735,8 +737,10 @@ class Review(tk.Tk):
                          "muted instead.")
         elif act == "cut":
             a, b = self.decision()["cut"]
-            hint = (f"{b - a:.1f} s will be cut, with a {fc.fade_of(self.decision()):g} s sound fade. Use "
-                    "\u201cPreview the cut\u201d to hear how the movie flows across it.")
+            fade = fc.fade_of(self.decision())
+            hint = (f"{b - a:.1f} s will be cut, " + (f"with a {fade:g} s sound fade." if fade else
+                                                       "with no sound fade (the sound cuts with the picture).")
+                    + " Use \u201cPreview the cut\u201d to hear how the movie flows across it.")
         elif act == "leave":
             hint = "Left as it is."
         self.hint.configure(text=hint)

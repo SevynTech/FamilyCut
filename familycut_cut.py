@@ -273,8 +273,8 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
     say(f"{movie.name}: {len(cuts)} cut(s), {sum(c['b'] - c['a'] for c in cuts):.1f} s taken out"
         + (f" (only {fc.stamp(start)} - {fc.stamp(end)})" if part else ""))
     for c in cuts:
-        say(f"  {fc.stamp(c['a'], True)} - {fc.stamp(c['b'], True)}  ({c['b'] - c['a']:.1f} s; sound fades "
-            f"{c['out']:g} s out, {c['in']:g} s in)")
+        fades = (f"sound fades {c['out']:g} s out, {c['in']:g} s in" if c["out"] or c["in"] else "no sound fade")
+        say(f"  {fc.stamp(c['a'], True)} - {fc.stamp(c['b'], True)}  ({c['b'] - c['a']:.1f} s; {fades})")
     undecided = [f for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action")]
     if undecided:
         say(f"  {len(undecided)} flagged scene(s) not decided: left in.")

@@ -26,15 +26,21 @@ SHOT_SCORE = 0.3             # ffmpeg's scene-change score above which a frame s
 MIN_SHOT = 0.3               # "shot changes" closer together than this (s) are a flash: only the first counts
 SHOT_REACH = 60.0            # shot changes are looked for this far around each flag (seconds)
 ACTIONS = ("cut", "replace", "mute", "leave")
-FADES = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0)   # sound fade lengths to choose from, per cut (s): out
-DEFAULT_FADE = 1.0           # before the cut and back in after it, linear. The picture cuts straight across, on a
-                             # shot change; the sound jumping would be jarring.
+FADES = (0.0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0)   # sound fade lengths to choose from, per cut (s):
+DEFAULT_FADE = 1.0           # out before the cut and back in after it, linear; 0 = none, the sound cuts with the
+                             # picture. The picture cuts straight across, on a shot change; the sound jumping is
+                             # usually jarring, so a fade is the default.
 STEPS = (0.1, 0.5, 1.0)      # seconds an end of the cut can be moved per click
 
 
 def fade_of(decision):
     """The sound fade (s) a cut uses: the one chosen for it, or the default."""
     return float(decision.get("fade", DEFAULT_FADE))
+
+
+def fade_text(seconds):
+    """A fade length as the review screen shows it: "None" or "1.5 s"."""
+    return f"{seconds:g} s" if seconds else "None"
 
 
 def tool(name):

@@ -49,3 +49,4 @@ The first release.
   SubSync last made of each movie's subtitles, whoever ran it.
 - **An orange icon**, so FamilyCut is easy to tell apart from ProfMute (blue) and SubSync (teal) at a glance.
 - **Dark title bars** on every FamilyCut window, as in ProfMute.
+- **No sound fade** at a cut, if you choose: **None** in the sound fade box (the sound then cuts with the picture).
