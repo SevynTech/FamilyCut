@@ -45,4 +45,6 @@ The first release.
 - **SubSync comes with FamilyCut**: before a scan reads the subtitles, SubSync puts the subtitle file in step with
   the movie (early, late, or made for another cut of it), so the dialogue flags land on the right moments.
   **Settings > What to flag**, on to start with. FamilyCut keeps its own copy of the subtitles each scan read, so a
-  subtitle file changed after the scan never moves its flags.
+  subtitle file changed after the scan never moves its flags. A **SubSync** column on the start screen shows what
+  SubSync last made of each movie's subtitles, whoever ran it.
+- **An orange icon**, so FamilyCut is easy to tell apart from ProfMute (blue) and SubSync (teal) at a glance.

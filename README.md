@@ -115,7 +115,7 @@ Download `FamilyCut-Setup-<version>.exe` from the [releases](https://github.com/
 run it. It installs for your Windows user only (no administrator rights needed), and it also:
 - installs ProfMute (or updates it if yours is too old). ProfMute stays a program on its own, with its own Start
   menu entry, which you can use by itself too
-- installs SubSync the same way (about 1.5 GB of libraries)
+- installs SubSync the same way (about 1.5 GB of libraries). Both get a desktop shortcut unless you untick it
 - installs ffmpeg with winget, if it is not on your PC yet
 
 The AI models are downloaded only when they are first needed: about 7 GB the first time you scan a movie (shared
@@ -125,8 +125,9 @@ with ProfMute's "Speak a clean word"), and ProfMute's speech models the first ti
 
 1. **Settings**: tell FamilyCut where your Plex movie and TV libraries are, and where the editions should go (see
    [Where the editions go](#where-the-editions-go)). Optionally set your Plex server (see [Plex server](#plex-server)).
-   The start screen lists your libraries, what has been done to each movie, and whether it already has a FamilyCut
-   Edition or a ProfMute Edition. A movie outside your libraries can be added with **Add files...** or **Add
+   The start screen lists your libraries, what has been done to each movie, what SubSync last made of its subtitles
+   (the **SubSync** column: "In sync", "Fixed", "Out of sync" or "Not sure", empty when SubSync has not looked at
+   them), and whether it already has a FamilyCut Edition or a ProfMute Edition. A movie outside your libraries can be added with **Add files...** or **Add
    folder...**.
 2. **Scan**: pick one movie or many (Ctrl or Shift) and press Scan. Scans run one after another in the queue: 30-60
    minutes for a two-hour movie (longer when much of it needs a closer look). Tick "Shut down the PC when the

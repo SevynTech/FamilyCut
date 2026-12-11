@@ -1,4 +1,4 @@
-"""Draw familycut.ico: a strip of film cut in two, on a blue tile. Only needed if you want to change the icon.
+"""Draw familycut.ico: a strip of film cut in two, on an orange tile (ProfMute's is blue, SubSync's teal). Only needed if you want to change the icon.
 
 Usage (from the project folder):  uv run python launcher\\make_icon.py
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 SIZES = (256, 128, 64, 48, 32, 24, 16)
-BLUE, WHITE, DARK = (59, 130, 246), (255, 255, 255), (30, 58, 138)
+ORANGE, WHITE, DARK = (234, 88, 12), (255, 255, 255), (124, 45, 18)
 
 
 def draw(n):
@@ -22,7 +22,7 @@ def draw(n):
     holes = (np.abs(y - 0.5) >= 0.15) & (np.abs(y - 0.5) <= 0.19) & ((x * 10) % 1 < 0.45) & (x >= 0.2) & (x <= 0.8)
     gap = np.abs((x - 0.5) + (y - 0.5) * 0.45) <= 0.045            # the cut, slanted
     rgba = np.zeros((big, big, 4))
-    rgba[tile] = (*BLUE, 255)
+    rgba[tile] = (*ORANGE, 255)
     rgba[tile & strip & ~gap] = (*WHITE, 255)
     rgba[tile & strip & holes & ~gap] = (*DARK, 255)
     rgba[..., :3] *= rgba[..., 3:] / 255

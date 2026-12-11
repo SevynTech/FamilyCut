@@ -58,6 +58,7 @@ ExtraDiskSpaceRequired=300000000
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut for FamilyCut"; GroupDescription: "Shortcuts:"
 Name: "profmuteicon"; Description: "Create a desktop shortcut for &ProfMute too (it can also be used on its own)"; GroupDescription: "Shortcuts:"; Check: ProfMuteNeeded
+Name: "subsyncicon"; Description: "Create a desktop shortcut for &SubSync too (it can also be used on its own)"; GroupDescription: "Shortcuts:"; Check: SubSyncNeeded
 
 [Files]
 Source: "..\dist\FamilyCut\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -74,7 +75,7 @@ Type: files; Name: "{app}\.venv\familycut-ready"
 
 [Run]
 Filename: "{tmp}\ProfMute-Setup.exe"; Parameters: "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART {code:ProfMuteTasks}"; StatusMsg: "Installing ProfMute {#ProfMuteVersion}, which cleans the language. It downloads about 4.7 GB of libraries, which takes several minutes..."; Flags: waituntilterminated; Check: ProfMuteNeeded; BeforeInstall: Downloading(True); AfterInstall: ProfMuteInstalled
-Filename: "{tmp}\SubSync-Setup.exe"; Parameters: "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"; StatusMsg: "Installing SubSync {#SubSyncVersion}, which puts subtitles in step with their movie. It downloads about 1.5 GB of libraries, which takes a few minutes..."; Flags: waituntilterminated; Check: SubSyncNeeded; BeforeInstall: Downloading(True); AfterInstall: SubSyncInstalled
+Filename: "{tmp}\SubSync-Setup.exe"; Parameters: "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART {code:SubSyncTasks}"; StatusMsg: "Installing SubSync {#SubSyncVersion}, which puts subtitles in step with their movie. It downloads about 1.5 GB of libraries, which takes a few minutes..."; Flags: waituntilterminated; Check: SubSyncNeeded; BeforeInstall: Downloading(True); AfterInstall: SubSyncInstalled
 Filename: "{app}\FamilyCut.exe"; Parameters: "--setup"; StatusMsg: "Downloading Python and the libraries FamilyCut uses, about 100 MB..."; Flags: waituntilterminated; BeforeInstall: Downloading(True); AfterInstall: Downloading(False)
 Filename: "{sys}\cmd.exe"; Parameters: "/c winget install --id Gyan.FFmpeg -e --silent --accept-source-agreements --accept-package-agreements"; StatusMsg: "Installing ffmpeg, the free video tool FamilyCut and ProfMute use..."; Flags: waituntilterminated runhidden; Check: FfmpegMissing
 Filename: "{app}\FamilyCut.exe"; Description: "Open FamilyCut now"; Flags: nowait postinstall skipifsilent
@@ -139,9 +140,25 @@ begin
   Result := (Now = '') or OlderThan(Now, '{#SubSyncVersion}');
 end;
 
+// ProfMute's installer also puts SubSync in when it is missing, so it is told about SubSync's shortcut too
 function ProfMuteTasks(Param: String): String;
+var
+  T: String;
 begin
+  T := '';
   if WizardIsTaskSelected('profmuteicon') then
+    T := 'desktopicon';
+  if WizardIsTaskSelected('subsyncicon') then
+  begin
+    if T <> '' then T := T + ',';
+    T := T + 'subsyncicon';
+  end;
+  Result := '/TASKS="' + T + '"';         // always said, even when empty: its own defaults would differ
+end;
+
+function SubSyncTasks(Param: String): String;
+begin
+  if WizardIsTaskSelected('subsyncicon') then
     Result := '/TASKS="desktopicon"'
   else
     Result := '';

@@ -110,6 +110,7 @@ def status_of(results):
 class Home(tk.Tk):
     def __init__(self):
         super().__init__()
+        self.synced = lv.SubSyncRecords()        # the SubSync column: what SubSync last did to each movie's subtitles
         self.planned = {os.path.normcase(p) for p in fc.load_settings().get("planned") or [] if isinstance(p, str)}
         self.title("FamilyCut")
         self.geometry("1360x800")
@@ -153,7 +154,8 @@ class Home(tk.Tk):
         left.pack(side="left", fill="both", expand=True)
         self.view = lv.LibraryView(
             top, left, app="FamilyCut", libraries=fc.load_libraries, settings=(fc.load_settings, fc.save_settings),
-            columns=[("status", "Status", 200), ("flags", "Flags", 45), ("chosen", "Choices", 65)],
+            columns=[("status", "Status", 175), ("flags", "Flags", 45), ("chosen", "Choices", 65),
+                     ("synced", "SubSync", 75)],
             status=self.status, filters=SHOW_ONLY, on_select=self.selection_changed, on_open=self.review,
             on_change=self.view_note)
         self.tree = self.view.tree
@@ -274,7 +276,11 @@ class Home(tk.Tk):
             self.job_note.configure(text=text)
 
     def status(self, kind, path):
-        """The Status, Flags and Choices of a row (kind: movie = a movie's folder, episode or file = the file)."""
+        """The Status, Flags, Choices and SubSync of a row (kind: movie = a movie's folder, episode or file = the
+        file)."""
+        return dict(self.scan_status(kind, path), synced=self.synced.words(kind, path))
+
+    def scan_status(self, kind, path):
         if kind == "movie":
             f = os.path.normcase(str(path))
             results = next((r for m, r in self.index.items() if os.path.dirname(m) == f), None)
@@ -319,14 +325,14 @@ class Home(tk.Tk):
         if any(self.view.rows.get(i, {}).get("kind") not in ("movie", "episode", "file") for i in items):
             return False
         rows = [self.movie_of(i) for i in items]
-        rows = [m for m in rows if m and self.status("file", m)["status"] in ("Not scanned", PLANNED)]
+        rows = [m for m in rows if m and self.scan_status("file", m)["status"] in ("Not scanned", PLANNED)]
         return bool(rows) and all(os.path.normcase(str(m)) in self.planned for m in rows)
 
     def toggle_planned(self):
         """Mark the picked movies that are not scanned as planned, or, when every one already is (the button says Not
         planned), unmark them. A show or season counts as all its episodes."""
         picked = [m for _, m in self.selected_movies() if m]
-        todo = [m for m in picked if self.status("file", m)["status"] in ("Not scanned", PLANNED)]
+        todo = [m for m in picked if self.scan_status("file", m)["status"] in ("Not scanned", PLANNED)]
         if not todo:
             self.job_note.configure(text="Only a movie that is not scanned yet can be marked as planned.")
             return
