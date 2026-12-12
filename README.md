@@ -16,6 +16,10 @@ is sent anywhere. The only things FamilyCut ever contacts are your own Plex serv
 notifications, and only if you choose to set them (see [Plex server](#plex-server) and
 [Notifications](#notifications)).
 
+![FamilyCut's review screen: the flagged scenes on the left, the player with the cut in red on its bar, and the choice for the scene on the right](docs/familycut-review.png)
+
+*The review screen. The movie in these pictures is a short demo made for them; the titles in the list are made up.*
+
 ## The three programs together
 
 ProfMute, FamilyCut and SubSync are made to work together, and each one also works on its own.
@@ -178,6 +182,8 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
 
 ## Using it
 
+![FamilyCut's start screen: the movie library with each movie's status, flags, choices, SubSync column and editions, the buttons and the queue on the right](docs/familycut-main.png)
+
 1. **Settings**: tell FamilyCut where your Plex movie and TV libraries are, and where the editions should go (see
    [Where the editions go](#where-the-editions-go)). Optionally set your Plex server (see [Plex server](#plex-server)).
    The start screen lists your libraries, what has been done to each movie, what SubSync last made of its subtitles
@@ -229,6 +235,14 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
 5. **Make**: press **Done: make the FamilyCut Edition** (or Make on the start screen; **Show** "Ready to make" lists
    every movie you have finished reviewing). The edition is written as `Movie (Year) {edition-FamilyCut}.mkv`, with
    subtitles that follow the cuts.
+
+![Replacing words: "a locked bedroom door" picked under What was said, with "a big bowl of popcorn" to say instead](docs/familycut-words.png)
+
+*Replace a word: the picked words are highlighted, and ProfMute says the new ones in the actor's voice.*
+
+![Several flags picked: all their cuts on the bar, and the Changing box under the scene's title](docs/familycut-several.png)
+
+*Several flags picked with Ctrl-click: their cuts are all on the bar, and **Changing** says which one your choices go to.*
 
 **A whole batch, start to finish:** scan them all (overnight if you like), review them all, pick them all and press
 **Clean the language...**, then pick them all and press **Make the FamilyCut Edition**. To pick them all, set
