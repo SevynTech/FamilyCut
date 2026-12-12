@@ -19,6 +19,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import logins
+
 __version__ = "1.0.1"
 HERE = Path(__file__).resolve().parent
 # Programs (ffmpeg and the like) are only run from where they are installed: without this, Windows looks in the current
@@ -439,14 +441,13 @@ LIBRARIES = ("movies", "clean_movies", "tv", "clean_tv")
 
 def load_settings():
     try:
-        data = json.loads(SETTINGS.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        return logins.read(SETTINGS)
     except Exception:
         return {}
 
 
 def save_settings(**changes):
-    SETTINGS.write_text(json.dumps({**load_settings(), **changes}, indent=1), encoding="utf-8")
+    logins.write(SETTINGS, {**load_settings(), **changes})          # the Plex token and ntfy login encrypted
 
 
 def fits_screen(widget, geometry):
@@ -509,7 +510,7 @@ def load_libraries():
         return own
     pm = find_profmute()
     try:
-        return _libraries_in(json.loads((pm / "profmute_gui.json").read_text())) if pm else {}
+        return _libraries_in(logins.read(pm / "profmute_gui.json")) if pm else {}
     except Exception:
         return {}
 
@@ -527,7 +528,7 @@ def load_plex():
         return _plex_in(load_settings())
     pm = find_profmute()
     try:
-        return _plex_in(json.loads((pm / "profmute_gui.json").read_text())) if pm else {}
+        return _plex_in(logins.read(pm / "profmute_gui.json")) if pm else {}
     except Exception:
         return {}
 
@@ -541,7 +542,7 @@ def load_ntfy():
         return own
     pm = find_profmute()
     try:
-        theirs = json.loads((pm / "profmute_gui.json").read_text()).get("ntfy") if pm else None
+        theirs = logins.read(pm / "profmute_gui.json").get("ntfy") if pm else None
     except Exception:
         return {}
     return {k: v for k, v in theirs.items() if k != "events"} if isinstance(theirs, dict) else {}
