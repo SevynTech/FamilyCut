@@ -14,7 +14,7 @@ checked; all three programs were then gone through.
   the clean sound. FamilyCut now always runs the ProfMute on this PC, with this movie, only with ProfMute's own
   options, and only writing in FamilyCut's work folder. Results files lying next to a movie (which could have come
   with it) are not used any more; FamilyCut's own have always been in its work folder.
-- **The Plex token and the ntfy login** never leaves the server you typed in: an answer that sends on to another address is refused, with a
+- **The Plex token and the ntfy login** never leave the server you typed in: an answer that sends on to another address is refused, with a
   message that says which address.
 - The local AI server FamilyCut starts while it works now needs a key that is made new each time, so no other program or
   web page on the PC can use it.
