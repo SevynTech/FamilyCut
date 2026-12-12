@@ -281,6 +281,19 @@ begin
   end;
 end;
 
+// Only what the program itself writes, by name, and then its folder if nothing else is in it: the folder was chosen
+// by the user, so it may hold things of theirs (an edition saved there, say).
+procedure RemoveOwnFiles();
+var
+  App: String;
+begin
+  App := AddBackslash(ExpandConstant('{app}'));
+  DelTree(App + 'work', True, True, True);
+  DelTree(App + 'log', True, True, True);
+  DeleteFile(App + 'familycut_settings.json');
+  RemoveDir(ExpandConstant('{app}'));
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Mark, Uninstaller: String;
@@ -300,7 +313,7 @@ begin
   if CurUninstallStep <> usPostUninstall then
     Exit;
   if RemoveResults then
-    DelTree(ExpandConstant('{app}'), True, True, True);
+    RemoveOwnFiles();
   if RemoveProfMute and RegQueryStringValue(HKCU, ProfMuteKey, 'UninstallString', Uninstaller) then
     Exec(RemoveQuotes(Uninstaller), '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if RemoveSubSync and RegQueryStringValue(HKCU, SubSyncKey, 'UninstallString', Uninstaller) then
@@ -318,3 +331,4 @@ Type: filesandordirs; Name: "{app}\models"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\launcher\__pycache__"
 Type: files; Name: "{app}\setup-log.txt"
+Type: files; Name: "{app}\checked-files.json"

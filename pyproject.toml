@@ -1,11 +1,11 @@
 [project]
 name = "familycut"
-version = "1.0.0"
+version = "1.0.1"
 description = "Find scenes you don't want your kids to see in a movie, review them, and cut them out (local AI, nothing leaves the PC)"
 requires-python = "==3.12.*"
 dependencies = [
     "numpy==2.5.5",
-    "pillow==12.1.0",
+    "pillow==13.0.0",
 ]
 
 [tool.uv]

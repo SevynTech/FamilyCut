@@ -19,8 +19,11 @@ import shutil
 import subprocess
 from pathlib import Path
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 HERE = Path(__file__).resolve().parent
+# Programs (ffmpeg and the like) are only run from where they are installed: without this, Windows looks in the current
+# folder first. The programs started from here inherit it.
+os.environ["NoDefaultCurrentDirectoryInExePath"] = "1"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 OWN = "added by you"         # the reason of a flag you add yourself in the review screen
 FRAME_W = 960                # the scan's pictures: width (the AI and the review screen's thumbnails)
@@ -330,10 +333,10 @@ def stopped_scans():
 
 
 def results_path(movie):
-    """The movie's results file: in its work folder (an older one next to the movie is still used)."""
+    """The movie's results file, in its work folder. One next to the movie is never used: it could have come with the
+    movie from somewhere else, and results say what FamilyCut does."""
     movie = Path(movie)
-    beside = movie.with_name(movie.stem + ".familycut.json")
-    return beside if beside.exists() else movie_dir(movie) / (movie.stem + ".familycut.json")
+    return movie_dir(movie) / (movie.stem + ".familycut.json")
 
 
 def load(path):
@@ -362,9 +365,9 @@ def profmute_version(folder):
 
 
 def profmute_places():
-    """Where ProfMute may be: PROFMUTE_DIR, where its installer puts it, and its project folder (development)."""
+    """Where ProfMute may be: PROFMUTE_DIR, where its installer puts it, and next to this program's folder."""
     places = [os.environ.get("PROFMUTE_DIR"), Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "ProfMute",
-              r"C:\Projects\ProfMute"]
+              HERE.parent / "ProfMute"]
     return [Path(d) for d in places if d and (Path(d) / "profmute.py").exists()]
 
 
@@ -378,9 +381,9 @@ def find_profmute():
 
 def find_subsync():
     """SubSync (it puts subtitles in step with their movie; it comes with FamilyCut): (its Python, subsync.py), from
-    SUBSYNC_DIR, where its installer puts it, or its project folder (development). None when it is not there."""
+    SUBSYNC_DIR, where its installer puts it, or next to this program's folder. None when it is not there."""
     for d in (os.environ.get("SUBSYNC_DIR"), Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "SubSync",
-              r"C:\Projects\SubSync"):
+              HERE.parent / "SubSync"):
         if not d or not (Path(d) / "subsync.py").exists():
             continue
         for py in (Path(d) / ".venv" / "Scripts" / "python.exe", Path(d) / ".venv" / "bin" / "python"):

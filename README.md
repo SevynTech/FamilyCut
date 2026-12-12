@@ -12,9 +12,9 @@ not a judgement of the movie or of anyone in it: it is a question, and the answe
 comfortable with, you simply leave in.
 
 Everything runs on your own PC. A local AI looks at the pictures and reads the subtitles; nothing about your movies
-is sent anywhere. The only things FamilyCut ever contacts are your own Plex server and an ntfy server for
-notifications, and only if you choose to set them (see [Plex server](#plex-server) and
-[Notifications](#notifications)).
+is sent anywhere. FamilyCut goes online to download the AI and the libraries it runs on, and, only if you choose to
+set them, to reach your own Plex server and an ntfy server for notifications (see
+[What it connects to](#what-it-connects-to)).
 
 ![FamilyCut's review screen: the flagged scenes on the left, the player with the cut in red on its bar, and the choice for the scene on the right](docs/familycut-review.png)
 
@@ -341,6 +341,24 @@ password, or put an access token in the password box with no user name.
 **What is sent.** Only a short message such as "Done: Iron Man (2008).mkv", to the server you named, and only
 while a topic is filled in. Anyone who knows a topic on ntfy.sh can read it, so pick a long name nobody would guess,
 or use your own server. The settings, password included, are kept only in FamilyCut's settings on your PC.
+
+## What it connects to
+
+FamilyCut has no account, no telemetry and no update check. It connects to these places, and no others:
+
+- **GitHub and PyPI**, for Python and its libraries, the first time it is started after installing (by `uv`,
+  which comes with it). When ffmpeg is missing, Windows' own `winget` installs it.
+- **GitHub and Hugging Face**, for llama.cpp and the Gemma 4 AI model, the first time you scan a movie.
+- **Your own Plex server and an ntfy server**, only if you set them. The Plex token is only ever sent to the Plex
+  server you typed in, and the ntfy login only to the ntfy server you typed in.
+
+**Downloads are checked.** Every AI file is fixed to one exact version and has its SHA-256 checksum in
+[downloads.py](downloads.py); every Python package has its checksum in [uv.lock](uv.lock). A file that does not match
+is deleted and not used. Files already on your PC are checked the same way before they are used.
+
+Your settings, with the Plex token and the ntfy password if you set them, are saved as plain text in
+`familycut_settings.json` in FamilyCut's folder, which is in your own Windows user folder. Anyone who can use your
+Windows account can read them, so leave that file out if you ever share the folder.
 
 ## Building from source
 

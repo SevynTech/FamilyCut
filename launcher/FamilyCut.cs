@@ -16,7 +16,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("FamilyCut")]
 [assembly: AssemblyProduct("FamilyCut")]
 [assembly: AssemblyDescription("Finds scenes you may not want your children to see, and cuts them out")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 static class Launcher
 {

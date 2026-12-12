@@ -1,6 +1,6 @@
 """familycut_gui - the review screen: every flagged scene of a movie, one at a time, and what to do with it.
 
-Start it with a movie's results file (or the movie, whose results sit next to it as <name>.familycut.json):
+Start it with a movie's results file (or the movie: its results are in FamilyCut's work folder):
     uv run python familycut_gui.py "C:\\path\\movie.familycut.json"
 Nothing is cut here: your choices are saved in the results file as you make them, and the cutter (next step)
 reads them. The player inside the window is mpv (see familycut_player.py); without it, scenes play in an ffplay

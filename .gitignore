@@ -10,6 +10,7 @@ models/
 __pycache__/
 tools/
 familycut_settings.json
+checked-files.json
 work/
 log/
 test/tmp/

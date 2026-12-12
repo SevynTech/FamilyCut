@@ -90,6 +90,7 @@ class Player:
         self.proc = subprocess.Popen([str(self.exe), f"--wid={self.wid}", f"--input-ipc-server={name}",
                                       "--idle=yes", "--keep-open=yes", "--force-window=yes", "--osc=no",
                                       "--osd-level=1", "--hr-seek=yes", "--no-terminal", "--cursor-autohide=no",
+                                      "--ytdl=no", "--load-scripts=no",           # files on this PC only
                                       "--input-default-bindings=no", "--background=color", "--background-color=#000000"],
                                      creationflags=fc.NO_WINDOW)
         self.cmd_pipe = _Pipe(name)

@@ -330,8 +330,6 @@ class Home(tk.Tk):
             results = next((r for m, r in self.index.items() if os.path.dirname(m) == f), None)
         else:
             results = self.index.get(os.path.normcase(str(path)))
-            if not results and fc.results_path(path).exists():      # an older results file next to the movie
-                results = fc.results_path(path)
         if results:
             return status_of(results)
         if self.scan_stopped(kind, path):
@@ -704,12 +702,8 @@ class Home(tk.Tk):
         for m, found in ok:
             try:
                 for r in found:
-                    r = Path(r)
-                    if os.path.normcase(str(r.parent.parent.resolve())) == work:
-                        shutil.rmtree(r.parent)            # its own folder in FamilyCut's work folder
-                    else:
-                        r.unlink()                         # an older results file next to the movie
-                        shutil.rmtree(fc.movie_dir(m), ignore_errors=True)
+                    if os.path.normcase(str(Path(r).parent.parent.resolve())) == work:
+                        shutil.rmtree(Path(r).parent)      # its own folder in FamilyCut's work folder
                 if not found:                              # a scan stopped partway: its work folder
                     shutil.rmtree(fc.movie_dir(m))
                 forgot.append(m)

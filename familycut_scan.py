@@ -17,17 +17,19 @@ Command line:  uv run python familycut_scan.py "<movie file>" [more movies...]
 import base64
 import hashlib
 import json
+import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
 import threading
 import time
 import urllib.request
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import downloads
 import familycut as fc
 import familycut_plex as fp
 
@@ -39,13 +41,8 @@ CHUNK, OVERLAP = 40, 6      # subtitle lines per question, and how many repeat f
 KEEP_FRAMES = 90.0          # after the scan, pictures this far from a flag are deleted (seconds)
 LONG_KISS = 12.0            # seconds: a kiss this long counts as passionate, whoever kisses (most: 3-8 s)
 
-# the AI: the same llama.cpp build and Gemma file ProfMute uses for its clean words, so one download serves both
-LLAMA_BUILD = "b11312"
-LLAMA_URLS = [f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_BUILD}/llama-{LLAMA_BUILD}-bin-win-cuda-12.4-x64.zip",
-              f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_BUILD}/cudart-llama-bin-win-cuda-12.4-x64.zip"]
-GEMMA_REPO = "google/gemma-4-12B-it-qat-q4_0-gguf"
-GEMMA_FILE = "gemma-4-12b-it-qat-q4_0.gguf"                 # 7 GB
-MMPROJ_FILE = "mmproj-gemma-4-12b-it-qat-q4_0.gguf"         # 175 MB: lets Gemma see pictures
+# The AI is llama.cpp and Gemma, the same files ProfMute uses for its clean words, so one download serves both. Which
+# exact versions, and their checksums: downloads.py.
 
 
 class Stopped(Exception):
@@ -210,52 +207,28 @@ def shared_models():
     return pm / "speak-models" if pm else fc.HERE / "models"
 
 
-def fetch(url, target, what, say, stop=None):
-    """Download url to target (resumes a broken download), saying how far it is."""
-    target.parent.mkdir(parents=True, exist_ok=True)
-    part = target.with_name(target.name + ".part")
-    have = part.stat().st_size if part.exists() else 0
-    req = urllib.request.Request(url, headers={"User-Agent": "FamilyCut", **({"Range": f"bytes={have}-"} if have else {})})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        if have and r.status != 206:              # the server would not resume: start again
-            have = 0
-        total = have + int(r.headers.get("Content-Length") or 0)
-        last = 0.0
-        with open(part, "ab" if have else "wb") as f:
-            while True:
-                if stop is not None and stop.is_set():
-                    raise Stopped()
-                block = r.read(1 << 20)
-                if not block:
-                    break
-                f.write(block)
-                have += len(block)
-                if time.time() - last > 2 and total:
-                    say(f"  Downloading {what}: {have / 1e9:.2f} of {total / 1e9:.2f} GB", progress=have / total)
-                    last = time.time()
-    part.replace(target)
-
-
 def models(say, stop=None):
-    """-> (llama-server.exe, Gemma, its vision part), downloading what is missing (first use only)."""
+    """-> (llama-server.exe, Gemma, its vision part): what is missing is downloaded (first use only), and every file
+    is checked before it is used (downloads.py)."""
+    def tell(what):
+        return lambda done, total: say(f"  Downloading {what}: {done / 1e9:.2f} of {total / 1e9:.2f} GB",
+                                       progress=done / total) if total else None
+
+    def stopped():
+        if stop is not None and stop.is_set():
+            raise Stopped()
     shared = shared_models()
-    exe = shared / "llama" / "llama-server.exe"
-    if not exe.is_file():
+    if not (shared / "llama" / "llama-server.exe").is_file():
         say("Downloading llama.cpp, which runs the AI (first use only)...")
-        for url in LLAMA_URLS:
-            z = shared / "llama" / url.rsplit("/", 1)[1]
-            fetch(url, z, "llama.cpp", say, stop)
-            with zipfile.ZipFile(z) as f:
-                f.extractall(shared / "llama")
-            z.unlink()
-    gemma = shared / "gemma" / GEMMA_FILE
+    exe = downloads.llama(shared / "llama", tell("llama.cpp"), stopped)
+    gemma = shared / "gemma" / downloads.GEMMA_FILE
     if not gemma.is_file():
         say("Downloading Gemma 4 12B, the AI that looks and reads (7 GB, first use only)...")
-        fetch(f"https://huggingface.co/{GEMMA_REPO}/resolve/main/{GEMMA_FILE}", gemma, "Gemma", say, stop)
-    mmproj = fc.HERE / "models" / "gemma" / MMPROJ_FILE
+    downloads.hugging_face(downloads.GEMMA, downloads.GEMMA_FILE, gemma, tell("Gemma"), stopped)
+    mmproj = fc.HERE / "models" / "gemma" / downloads.MMPROJ_FILE
     if not mmproj.is_file():
         say("Downloading Gemma's vision part (175 MB, first use only)...")
-        fetch(f"https://huggingface.co/{GEMMA_REPO}/resolve/main/{MMPROJ_FILE}", mmproj, "the vision part", say, stop)
+    downloads.hugging_face(downloads.GEMMA, downloads.MMPROJ_FILE, mmproj, tell("the vision part"), stopped)
     return exe, gemma, mmproj
 
 
@@ -282,9 +255,11 @@ class Gemma:
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
+        self.key = secrets.token_urlsafe(32)       # only FamilyCut may ask it: not other programs, not a web page
         self.proc = subprocess.Popen([str(exe), "-m", str(model), "--mmproj", str(mmproj), "-ngl", "99",
-                                      "-c", str(4096 * PARALLEL), "-np", str(PARALLEL), "--port", str(self.port),
-                                      "--jinja", "--log-disable"], stdout=subprocess.DEVNULL,
+                                      "-c", str(4096 * PARALLEL), "-np", str(PARALLEL), "--host", "127.0.0.1",
+                                      "--port", str(self.port), "--no-webui", "--jinja", "--log-disable"],
+                                     env=dict(os.environ, LLAMA_API_KEY=self.key), stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL, creationflags=fc.NO_WINDOW)
         for _ in range(600):
             if self.stop is not None and self.stop.is_set():
@@ -317,7 +292,8 @@ class Gemma:
                 "response_format": {"type": "json_object"}, "chat_template_kwargs": {"enable_thinking": False},
                 "logit_bias": [["<|channel>", False]]}            # a Gemma 4 quirk ProfMute works around too
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}/v1/chat/completions",
-                                     data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+                                     data=json.dumps(body).encode(), headers={
+                                         "Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
         try:
             with urllib.request.urlopen(req, timeout=600) as r:
                 text = json.loads(r.read())["choices"][0]["message"].get("content") or ""

@@ -20,6 +20,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import downloads
 import familycut as fc
 
 HERE = Path(__file__).resolve().parent
@@ -29,13 +30,16 @@ CSC = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
 PROFMUTE_DIST = HERE.parent / "ProfMute" / "dist"
 SUBSYNC_DIST = HERE.parent / "SubSync" / "dist"
 
+UV_SHA256 = "2bfbe53d3cc95799e98fa08323b04844fc01d4f8c87dd5c00089e43f6554f162"      # uv 0.13.0, official Windows build
 COPY = ["familycut.py", "familycut_home.py", "familycut_gui.py", "familycut_scan.py", "familycut_cut.py",
         "familycut_language.py", "familycut_player.py", "familycut_plex.py", "editions.py", "libraryview.py", "notify.py",
-        "familycut.ico",
+        "downloads.py", "familycut.ico",
         "pyproject.toml", "uv.lock", "README.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md",
         "launcher/FamilyCut.cs", "launcher/make_icon.py",
         "licenses/uv-LICENSE-MIT.txt", "licenses/uv-LICENSE-APACHE.txt", "licenses/mpv-GPL-3.0.txt"]
-MPV = ["mpv.exe", "d3dcompiler_43.dll", "mpv/fonts.conf"]       # the player, unchanged, from tools\mpv
+# the player, unchanged, from tools\mpv: shinchiro's mpv-x86_64-20261208-git-afd386480c
+MPV = {"mpv.exe": "6b249132beaa46a5ca267196078d78a5f4a4d2b79b5c32e8ad3066247b6a01e7",
+       "d3dcompiler_43.dll": "4b074a3976399dc735484f5d43d04b519b7bdee8ac719d9ab8ed6bd4e6be0345", "mpv/fonts.conf": None}
 
 
 def build_launcher():
@@ -125,13 +129,18 @@ def main():
         target = APP / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(HERE / name, target)
-    for name in MPV:
+    for name, sha in MPV.items():
+        if sha and downloads.checksum(HERE / "tools" / "mpv" / name) != sha:
+            sys.exit(f"tools\\mpv\\{name} is not the one this package is made with (see MPV).")
         target = APP / "tools" / "mpv" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(HERE / "tools" / "mpv" / name, target)
     uv = shutil.which("uv")
     if not uv:
         sys.exit("uv.exe not found on this PC; it is needed in the package for first-time setup")
+    if downloads.checksum(uv) != UV_SHA256:
+        sys.exit(f"{uv} is not the uv.exe this package is made with (uv 0.13.0). After updating uv, check the new one "
+                 "against the checksum on uv's release page and change UV_SHA256.")
     shutil.copy2(uv, APP / "tools" / "uv.exe")
 
     problems = leaks(APP, skip={"mpv.exe", "d3dcompiler_43.dll", "uv.exe"})   # (other people's programs, unchanged)

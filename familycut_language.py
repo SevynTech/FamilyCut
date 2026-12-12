@@ -191,19 +191,61 @@ def take_result(results, data, result):
     return data["language"]
 
 
+# what ProfMute's write command may have after the movie: options with a value, and options without one
+WITH_VALUE = {"--words", "--model", "--pad-before", "--pad-after", "--unresolved", "--voice-model", "--conflicts",
+              "--device", "--audio-index", "--srt", "--log-dir", "--out", "--out-srt", "--from-review"}
+ALONE = {"--confirm", "--no-fade", "--all-channels", "--no-front-check", "--no-separate", "--speak", "--no-srt",
+         "--keep-review"}
+IN_WORK = {"--log-dir", "--out", "--out-srt", "--from-review"}     # files ProfMute writes: only in the work folder
+
+
+def write_command(data):
+    """The command that writes the checked language, from the results. A results file can come from anywhere (one can
+    be opened by hand), so it never says which program is run: that is always the ProfMute on this PC, with this movie
+    and only options ProfMute's window gives, writing only in FamilyCut's work folder. -> [python, "-u", profmute.py,
+    movie, options...]; raises RuntimeError when it is anything else."""
+    again = " Press \"Clean the language (ProfMute)...\" again."
+    problem = fc.profmute_problem()
+    if problem:
+        raise RuntimeError(problem)
+    pm = fc.find_profmute()
+    py = profmute_python(pm)
+    if not py:
+        raise RuntimeError("ProfMute is installed but has not been set up yet: start it once, then try again.")
+    lang = data["language"]
+    saved = [str(x) for x in lang["write_cmd"]]
+    given, options = saved[4:], []
+    work = os.path.realpath(WORK)
+    i = 0
+    while i < len(given):
+        name = given[i]
+        n = 2 if name in WITH_VALUE else 1 if name in ALONE else 0
+        if not n or i + n > len(given):
+            raise RuntimeError("The saved language check of this movie is not one ProfMute made." + again)
+        if name in IN_WORK:
+            if not os.path.normcase(os.path.realpath(given[i + 1])).startswith(os.path.normcase(work + os.sep)):
+                raise RuntimeError("The saved language check of this movie is not in FamilyCut's work folder." + again)
+        options += given[i:i + n]
+        i += n
+    value = {a: b for a, b in zip(options, options[1:]) if a in IN_WORK}
+    if "--out" not in value or value.get("--from-review") != str(lang["review"]):
+        raise RuntimeError("The saved language check of this movie is not complete." + again)
+    return [str(py), "-u", str(pm / "profmute.py"), str(data["movie"])] + options
+
+
 def write_sound(results, data, say=print):
     """ProfMute writes the movie's cleaned sound from the checked analysis (--sound-only: the cleaned track alone,
     lossless, sample for sample on the movie's sound), or the one written for the last copy is used again when
     nothing changed since. -> (sound file, or None when ProfMute found nothing to clean; ProfMute's clean subtitle
     file or None). Raises RuntimeError when ProfMute fails: a copy with the swearing still in is not made quietly."""
     lang = data["language"]
-    review, cmd = Path(lang["review"]), list(lang["write_cmd"])
+    review, cmd = Path(lang["review"]), write_command(data)
     if not review.exists():
         raise RuntimeError("ProfMute's check of this movie's language is gone from FamilyCut's work folder. Press "
                            "\"Clean the language (ProfMute)...\" again.")
     sound = Path(cmd[cmd.index("--out") + 1])
     subs = Path(cmd[cmd.index("--out-srt") + 1]) if "--out-srt" in cmd else None
-    key = f"{review.stat().st_mtime_ns}|{hashlib.sha1(json.dumps(cmd).encode()).hexdigest()[:12]}"
+    key = f"{review.stat().st_mtime_ns}|{hashlib.sha1(json.dumps(lang["write_cmd"]).encode()).hexdigest()[:12]}"
     if lang.get("written") == key and (sound.exists() or lang.get("nothing")):
         say("  The cleaned sound from last time is used again (nothing changed since).")
     else:
@@ -237,7 +279,7 @@ def write_profmute_edition(data, out, say=print):
     (no new encode), with its clean subtitles beside it ("<edition>.en.srt"). -> out. Raises RuntimeError when
     ProfMute fails."""
     lang = data["language"]
-    review, cmd = Path(lang["review"]), list(lang["write_cmd"])
+    review, cmd = Path(lang["review"]), write_command(data)
     if not review.exists():
         raise RuntimeError("ProfMute's check of this movie's language is gone from FamilyCut's work folder. Press "
                            "\"Clean the language (ProfMute)...\" again.")

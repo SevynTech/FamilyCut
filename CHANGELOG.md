@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.0.1 - 2026-12-12
+
+A security update. Thank you to the Reddit user who looked through the code and pointed out that downloads were not
+checked; all three programs were then gone through.
+
+- **Every AI file is checked before it is used.** Each download is fixed to one exact version, over https only, and its
+  SHA-256 checksum must match the one in the program (`downloads.py`); a file that does not match is deleted and not
+  used. What is already on your PC is checked once and not downloaded again.
+- **llama.cpp's zip files** are checked before they are opened, and only the files on FamilyCut's own list are taken out of
+  them, each one checked as well.
+- **A results file can no longer say which program is run.** A movie's results hold the command that has ProfMute write
+  the clean sound. FamilyCut now always runs the ProfMute on this PC, with this movie, only with ProfMute's own
+  options, and only writing in FamilyCut's work folder. Results files lying next to a movie (which could have come
+  with it) are not used any more; FamilyCut's own have always been in its work folder.
+- **The Plex token and the ntfy login** never leaves the server you typed in: an answer that sends on to another address is refused, with a
+  message that says which address.
+- The local AI server FamilyCut starts while it works now needs a key that is made new each time, so no other program or
+  web page on the PC can use it.
+- Programs such as ffmpeg are only started from where they are installed, never from the folder a movie is in, and the
+  sister programs are only looked for where their installers put them or next to this program's folder.
+- **Uninstalling with "Also remove my scans, choices and settings"** removes only FamilyCut's own files. Before, it removed the whole folder FamilyCut was installed
+  in, with anything else you had put there.
+- The player opens only files on this PC, and starts no add-on scripts.
+- Pillow, the library that opens the pictures, is updated to 13.0.0, which fixes known security problems.
+- Comes with ProfMute 2.0.1 and SubSync 1.0.1. The README now lists everything FamilyCut connects to.
+
 ## 1.0.0 - 2026-12-12
 
 The first release.
