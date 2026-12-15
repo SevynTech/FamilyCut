@@ -11,6 +11,7 @@ the results as "language", and FamilyCut runs that command when it makes the Fam
 The analysis, its Play clips and that later write live in FamilyCut's work folder (work\\<movie>-<hash>\\), not
 next to the movie, so nothing lands in a Plex library.
 """
+import bisect
 import hashlib
 import json
 import os
@@ -88,7 +89,17 @@ def movie_request(data):
     seed, _ = seeds(data)
     return {"movie": str(movie), "srt": str(fc.scanned_srt(data) or ""), "title": movie.name,
             "review": str(work / "language-review.json"), "out": str(out),
-            "out_srt": str(work / "clean-sound.en.srt"), "seed": seed, "result": str(result)}
+            "out_srt": str(work / "clean-sound.en.srt"), "seed": seed, "result": str(result),
+            "edition": made_edition(data)}
+
+
+def made_edition(data):
+    """The FamilyCut Edition last made with the language cleaned, for ProfMute's Review... (what it muted in it, heard
+    there): {"file", "cuts" (the scenes cut out, [start, end] on the movie's time)}, or None."""
+    for m in reversed(data.get("made") or []):
+        if not m.get("part") and Path(m["file"]).is_file():
+            return {"file": m["file"], "cuts": m.get("cuts") or []} if m.get("language") else None
+    return None
 
 
 PROFMUTE_SHUTS_DOWN = 75     # ProfMute's exit code: it stopped for "Shut down the PC..." (FamilyCut shuts it down)
@@ -272,6 +283,28 @@ def write_sound(results, data, say=print):
         lang["written"], lang["nothing"] = key, not sound.exists()
         fc.save(results, data)
     return (sound if sound.exists() else None), (subs if subs and subs.exists() else None)
+
+
+def unshift(clean, original):
+    """ProfMute's clean subtitle lines, back on the time of the subtitle file it was given. ProfMute moves lines that
+    are out of step with the sound by its own measure, and FamilyCut moves them by its own (fix_cues): undone here,
+    so they are moved once. The amount is found from the lines themselves (every line moved by the same amount):
+    the difference that most lines share with a line of the original. Nothing moved: as they are."""
+    if not clean or not original:
+        return clean
+    starts = sorted(s for s, _, _ in original)
+    votes = {}
+    for s, _, _ in clean:
+        lo, hi = bisect.bisect_left(starts, s - 125), bisect.bisect_right(starts, s + 125)
+        for k in {round((s - o) * 100) for o in starts[lo:hi]}:
+            votes[k] = votes.get(k, 0) + 1
+    best = max(votes, key=lambda k: votes.get(k - 1, 0) + votes[k] + votes.get(k + 1, 0))
+    if abs(best) < 5 or votes.get(best - 1, 0) + votes[best] + votes.get(best + 1, 0) < len(clean) / 2:
+        return clean
+    near = sorted(s - o for s, _, _ in clean for o in starts[bisect.bisect_left(starts, s - best / 100 - 0.015):
+                                                            bisect.bisect_right(starts, s - best / 100 + 0.015)])
+    shift = near[len(near) // 2] if near else best / 100
+    return [(s - shift, e - shift, text) for s, e, text in clean]
 
 
 def write_profmute_edition(data, out, say=print):

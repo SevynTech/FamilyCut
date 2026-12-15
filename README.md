@@ -86,8 +86,12 @@ ProfMute on its own is all you need.
 **When there is nothing to cut.** You may scan a movie, find no scene you want to cut, and still want the swearing
 gone. Leave the scenes in, clean the language, and press Make as usual: it is still a **FamilyCut Edition**, named
 and placed like any other. With nothing cut, the only change is the language, so ProfMute writes it with the picture
-copied as it is instead of encoded again: minutes instead of a long encode. With nothing cut and the language not
-cleaned, there is nothing to make, and FamilyCut says so.
+copied as it is instead of encoded again: minutes instead of a long encode. Its clean subtitles are written next to
+it, and the movie's own English subtitle tracks are left out of it, as they would still show the words; its forced
+English subtitles (the lines shown for scenes in another language) are kept when they are text, with each swear
+replaced by a clean word so the line still makes sense ("Get the hell out" -> "Get the heck out"; see ProfMute's
+README for how the word is chosen).
+With nothing cut and the language not cleaned, there is nothing to make, and FamilyCut says so.
 
 ## Another sister: SubSync
 
@@ -234,7 +238,10 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
    card too, so the queue waits while ProfMute is open.
 5. **Make**: press **Done: make the FamilyCut Edition** (or Make on the start screen; **Show** "Ready to make" lists
    every movie you have finished reviewing). The edition is written as `Movie (Year) {edition-FamilyCut}.mkv`, with
-   subtitles that follow the cuts.
+   subtitles that follow the cuts (`Movie (Year) {edition-FamilyCut}.en.srt`, with the language cleaned too).
+   To look over what ProfMute muted in it afterwards, press **Clean the language (ProfMute)...** again and then
+   **Review...** in ProfMute's window: every word muted or said differently, and every one left in, with why, and
+   each spot to hear in the FamilyCut Edition or in the original.
 
 ![Replacing words: "a locked bedroom door" picked under What was said, with "a big bowl of popcorn" to say instead](docs/familycut-words.png)
 

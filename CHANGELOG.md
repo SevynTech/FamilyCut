@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.2 - 2026-12-15
+
+- **Bigger Windows text and small screens** ([issue #1](https://github.com/SevynTech/FamilyCut/issues/1)). With
+  Windows' Scale set to 125 % or more, or on a laptop screen, parts of the windows were cut off; in the review screen
+  the choices (Cut the scene, Replace a word, Mute a word, Leave it in) could not be seen at all. Now each window opens
+  no bigger than the screen it is on. The review screen fits itself to the room there is: the player gets smaller,
+  the scene and your choice stay beside it (or go under it when there is no room), rows of buttons wrap, and what
+  still does not fit can be scrolled to. Next scene and Done always stay in view. The start screen's right side and
+  Settings do the same, and Settings keeps Save and Cancel in view.
+- **The clean subtitles of an edition where nothing is cut**
+  ([issue #2](https://github.com/SevynTech/FamilyCut/issues/2)). When only the language was cleaned, the cleaned
+  subtitles stayed in FamilyCut's work folder, so the FamilyCut Edition had none next to it, and the movie's own
+  English subtitle tracks inside it still showed the words. Now `<edition>.en.srt` is written next to it, and the
+  English subtitle tracks inside the movie are left out of it (other languages stay). Forced English subtitles (the
+  lines shown for scenes in another language) are kept when they are text, with each swear replaced by a clean word
+  so the line still makes sense ("Get the hell out" -> "Get the heck out"). An edition made
+  before: make it again (minutes, as nothing is cut).
+- In an edition with scenes cut, the clean subtitles are no longer moved twice when the subtitle file was out of step
+  with the sound.
+- **What ProfMute muted can be looked over** for FamilyCut's movies: Review... in ProfMute's window for FamilyCut
+  lists every word muted or said differently in the FamilyCut Edition, and every one left in, with why. Hear each spot
+  in the FamilyCut Edition (a spot in a scene cut out is marked) or in the original.
+- Comes with ProfMute 2.0.2 and SubSync 1.0.2.
+
 ## 1.0.1 - 2026-12-12
 
 A security update. Thank you to MrLeavingCursed on Reddit, who looked through the code and pointed out that downloads

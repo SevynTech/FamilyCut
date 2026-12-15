@@ -298,7 +298,9 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
         if clean:
             sound = clean
             if clean_srt:
-                cues = fc.fix_cues(fc.read_srt(clean_srt), data.get("srt_timing"))
+                scanned = fc.scanned_srt(data)
+                cues = fc.fix_cues(fl.unshift(fc.read_srt(clean_srt), fc.read_srt(scanned) if scanned else []),
+                                   data.get("srt_timing"))
         else:
             say("  ProfMute found nothing to clean: the movie's own sound is used.")
     else:

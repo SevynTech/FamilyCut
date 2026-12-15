@@ -20,6 +20,7 @@ from PIL import Image, ImageEnhance, ImageTk
 
 import familycut as fc
 import familycut_language as fl
+import fitscreen as fs  # windows that fit the screen at any Windows scaling (shared with ProfMute and SubSync)
 import familycut_player as fp
 import familycut_plex as plexscan
 import notify  # notifications on your phone through ntfy (shared with ProfMute)
@@ -31,7 +32,8 @@ NOTIFY_EVENTS = [("each", "When each scan or FamilyCut Edition is done or fails"
                  ("done", "When the queue is done", True)]
 ACTION_TEXT = {"cut": "Cut the scene", "replace": "Replace a word", "mute": "Mute a word", "leave": "Leave it in"}
 ACTION_SHORT = {"cut": "cut", "replace": "replace", "mute": "mute", "leave": "leave in", None: "-"}
-SCREEN_W, SCREEN_H = 880, 367      # the player (2.4:1, most movies; others get black bars)
+SCREEN_W, SCREEN_H = 880, 367      # the player at its biggest, at 100 % (2.4:1, most movies; others get black bars);
+                                   # smaller when the screen has no room for it (Review.fit_layout)
 THUMBS = 8                         # thumbnails, in two rows
 AROUND = 3.0                       # seconds played before and after the cut
 PREVIEW_SIDE = 5.0                 # seconds kept on each side of the cut in "Preview the cut"
@@ -135,7 +137,7 @@ class Review(tk.Tk):
         self.picked_line = None          # the line clicked in "What was said" (Change a word in the picked line)
         self.preparing = set()           # flags of your own still getting their shot changes and pictures
         self.title(f"FamilyCut - {Path(self.movie).stem}")
-        self.geometry("1400x800")
+        fs.fit(self, 1400, 800, 760, 520)
         fc.restore_window(self, "review_window", zoomed=True)   # maximized, until you choose otherwise
         self.configure(bg=DARK["bg"])
         for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):   # (not option_add("*Font"):
@@ -159,7 +161,7 @@ class Review(tk.Tk):
         left = ttk.Frame(self, padding=(10, 10, 0, 10))
         left.pack(side="left", fill="y")
         ttk.Label(left, text="Flagged scenes", style="Head.TLabel").pack(anchor="w", pady=(0, 6))
-        self.tree = ttk.Treeview(left, columns=("time", "what", "choice"), show="headings", height=30,
+        self.tree = ttk.Treeview(left, columns=("time", "what", "choice"), show="headings", height=8,
                                  selectmode="extended")  # Ctrl/Shift-click: several cuts on the seek bar
         for col, text, w in (("time", "Time", 70), ("what", "What", 200), ("choice", "Your choice", 80)):
             self.tree.heading(col, text=text)
@@ -186,33 +188,42 @@ class Review(tk.Tk):
                   text="(all their cuts are on the bar; this one has a white edge)").pack(side="left", padx=(8, 0))
         self.why = ttk.Label(right, style="Why.TLabel", wraplength=1400, justify="left")
         self.why.pack(anchor="w", pady=(2, 6))
+        # at the bottom, always in view (packed first, they keep their room): the next scene, the language, Done
         nav = ttk.Frame(right)
         nav.pack(side="bottom", anchor="w", fill="x", pady=(8, 0))
+        ttk.Button(nav, text="Settings...", command=self.edit_settings).pack(side="right")
         ttk.Button(nav, text="◀  Previous scene", command=lambda: self.go(-1)).pack(side="left")
         ttk.Button(nav, text="Next scene  ▶", style="Big.TButton", command=lambda: self.go(1)).pack(side="left", padx=6)
         self.saved = ttk.Label(nav, style="Muted.TLabel")
         self.saved.pack(side="left", padx=12)
-        ttk.Button(nav, text="Settings...", command=self.edit_settings).pack(side="right")
-        lang = ttk.Frame(right)          # the language: ProfMute, in its own window (familycut_language)
+        self.done = ttk.Frame(right)     # Done: beside the language, or on a row of its own when there is no room
+        if self.from_home:
+            ttk.Button(self.done, text="Done: make the FamilyCut Edition", style="Big.TButton",
+                       command=self.make_now).pack(side="right")
+            ttk.Button(self.done, text="Done: back to the movie list", command=self.close).pack(side="right", padx=6)
+        self.lang = lang = ttk.Frame(right)   # the language: ProfMute, in its own window (familycut_language)
         lang.pack(side="bottom", anchor="w", fill="x", pady=(8, 0))
         self.lang_btn = ttk.Button(lang, text="Clean the language (ProfMute)...", command=self.clean_language)
         self.lang_btn.pack(side="left")
-        self.lang_note = ttk.Label(lang, style="Muted.TLabel", text=fl.summary(self.data))
+        self.lang_note = ttk.Label(lang, style="Muted.TLabel", text=fl.summary(self.data), justify="left")
+        self.done.pack(in_=lang, side="right", padx=(12, 0))
+        self.done.lift(lang)          # (made before the row it sits in, so it would be drawn under it)
         self.lang_note.pack(side="left", padx=12)
-        if self.from_home:
-            ttk.Button(lang, text="Done: make the FamilyCut Edition", style="Big.TButton", command=self.make_now).pack(
-                side="right")
-            ttk.Button(lang, text="Done: back to the movie list", command=self.close).pack(side="right", padx=6)
 
-        body = ttk.Frame(right)
-        body.pack(fill="both", expand=True)
-        col_a = ttk.Frame(body)
-        col_a.pack(side="left", fill="y", anchor="n")
-        col_b = ttk.Frame(body, padding=(16, 0, 0, 0))
-        col_b.pack(side="left", fill="both", expand=True, anchor="n")
-        self.build_player(col_a)
-        self.build_cut(col_a)
-        self.build_scene(col_b)
+        # the player and the cut, and beside them (or below, with no room beside) the scene and your choice:
+        # scrolled when even so the window is too small for them
+        self.body = fs.ScrollArea(right)
+        self.body.pack(fill="both", expand=True)
+        self.col_a = ttk.Frame(self.body.inner)           # the player
+        self.col_cut = ttk.Frame(self.body.inner)         # the cut's ends and fade
+        self.col_b = ttk.Frame(self.body.inner)           # the scene's pictures and lines, your choice
+        self.arranged = self.fitted = self.done_beside = None
+        self.screen_w, self.screen_h = SCREEN_W, SCREEN_H
+        self.build_player(self.col_a)
+        self.build_cut(self.col_cut)
+        self.build_scene(self.col_b)
+        self.body.canvas.bind("<Configure>", lambda e: self.after_idle(self.fit_layout), add="+")
+        self.fit_layout()
 
     def build_player(self, parent):
         self.screen = tk.Frame(parent, bg="black", width=SCREEN_W, height=SCREEN_H)
@@ -224,31 +235,29 @@ class Review(tk.Tk):
                                        text="The built-in player (mpv, in FamilyCut's tools folder) is missing, so "
                                             "scenes play in a separate window without a seek bar.\nInstall FamilyCut "
                                             "again to put the player back.")
-        self.no_player_text.pack(pady=(130, 12))
+        self.no_player_text.pack(pady=(int(130 * SCREEN_H / 367), 12))
 
-        self.bar = tk.Canvas(parent, width=SCREEN_W, height=46, bg=DARK["field"], highlightthickness=0,
+        self.bar = tk.Canvas(parent, width=SCREEN_W, height=int(46 * fs.scale(self)), bg=DARK["field"], highlightthickness=0,
                              cursor="hand2")
         self.bar.pack(anchor="w", pady=(4, 0))
         self.bar.bind("<Button-1>", self.bar_seek)
         self.bar.bind("<B1-Motion>", self.bar_seek)
 
-        ctl = ttk.Frame(parent)
-        ctl.pack(anchor="w", pady=(4, 0))
-        self.play_button = ttk.Button(ctl, text="▶ / ❚❚", width=7, command=self.toggle)
-        self.play_button.pack(side="left")
-        ttk.Button(ctl, text="◀ frame", command=lambda: self.frame(-1)).pack(side="left", padx=(6, 0))
-        ttk.Button(ctl, text="frame ▶", command=lambda: self.frame(1)).pack(side="left", padx=(2, 0))
-        self.pos_label = ttk.Label(ctl, style="Pos.TLabel", width=12, anchor="center")
-        self.pos_label.pack(side="left", padx=8)
-        ttk.Button(ctl, text="Set cut start here", command=lambda: self.cut_here(0)).pack(side="left")
-        ttk.Button(ctl, text="Set cut end here", command=lambda: self.cut_here(1)).pack(side="left", padx=4)
-        ttk.Button(ctl, text="Add a cut...", command=self.add_cut).pack(side="left", padx=(12, 0))
+        ctl = fs.Flow(parent)            # (rows that wrap when the window has no room for them on one)
+        ctl.pack(anchor="w", fill="x", pady=(4, 0))
+        self.play_button = ctl.add(ttk.Button(ctl, text="▶ / ❚❚", width=7, command=self.toggle), 0)
+        ctl.add(ttk.Button(ctl, text="◀ frame", command=lambda: self.frame(-1)), 6)
+        ctl.add(ttk.Button(ctl, text="frame ▶", command=lambda: self.frame(1)), 2)
+        self.pos_label = ctl.add(ttk.Label(ctl, style="Pos.TLabel", width=12, anchor="center"), 8)
+        ctl.add(ttk.Button(ctl, text="Set cut start here", command=lambda: self.cut_here(0)), 8)
+        ctl.add(ttk.Button(ctl, text="Set cut end here", command=lambda: self.cut_here(1)), 4)
+        ctl.add(ttk.Button(ctl, text="Add a cut...", command=self.add_cut), 12)
 
-        play = ttk.Frame(parent)
-        play.pack(anchor="w", pady=(8, 0))
-        ttk.Button(play, text="▶  Play the scene", style="Big.TButton", command=self.play_scene).pack(side="left")
-        ttk.Button(play, text="▶  Preview the cut", command=self.preview_cut).pack(side="left", padx=6)
-        ttk.Button(play, text="■  Stop", command=self.stop).pack(side="left")
+        play = fs.Flow(parent)
+        play.pack(anchor="w", fill="x", pady=(8, 0))
+        play.add(ttk.Button(play, text="▶  Play the scene", style="Big.TButton", command=self.play_scene), 0)
+        play.add(ttk.Button(play, text="▶  Preview the cut", command=self.preview_cut), 6)
+        play.add(ttk.Button(play, text="■  Stop", command=self.stop), 6)
         self.play_note = ttk.Label(parent, style="Muted.TLabel", wraplength=SCREEN_W)
         self.play_note.pack(anchor="w", pady=(4, 0))
 
@@ -264,19 +273,20 @@ class Review(tk.Tk):
         self.cut_len = ttk.Label(row_c, style="Muted.TLabel")
         self.cut_len.pack(side="left")
         ttk.Button(row_c, text="Reset the cut", command=self.reset_cut).pack(side="left", padx=10)
-        ttk.Label(parent, text="The numbers move that end of the cut by that many seconds;  ⏮ ⏭ jump it to the "
-                               "previous or next shot change (cuts look cleanest there).",
-                  style="Muted.TLabel", wraplength=SCREEN_W).pack(anchor="w")
-        row_f = ttk.Frame(parent)
-        row_f.pack(anchor="w", pady=(8, 0))
-        ttk.Label(row_f, text="Sound fade at the cut").pack(side="left")
+        self.cut_row = row_a
+        self.cut_hint = ttk.Label(parent, text="The numbers move that end of the cut by that many seconds;  ⏮ ⏭ jump "
+                                  "it to the previous or next shot change (cuts look cleanest there).",
+                                  style="Muted.TLabel", wraplength=SCREEN_W)
+        self.cut_hint.pack(anchor="w")
+        row_f = fs.Flow(parent, gap=8)
+        row_f.pack(anchor="w", fill="x", pady=(8, 0))
+        row_f.add(ttk.Label(row_f, text="Sound fade at the cut"), 0)
         self.fade = tk.StringVar()
-        fade_box = ttk.Combobox(row_f, textvariable=self.fade, values=[fc.fade_text(x) for x in fc.FADES], width=6,
-                                state="readonly", font=("Segoe UI", 11))
-        fade_box.pack(side="left", padx=8)
+        fade_box = row_f.add(ttk.Combobox(row_f, textvariable=self.fade, values=[fc.fade_text(x) for x in fc.FADES],
+                                          width=6, state="readonly", font=("Segoe UI", 11)))
         fade_box.bind("<<ComboboxSelected>>", lambda e: self.set_fade())
-        ttk.Label(row_f, text="out before the cut, and back in after it (an even, straight fade).",
-                  style="Muted.TLabel").pack(side="left")
+        row_f.add(ttk.Label(row_f, text="out before the cut, and back in after it (an even, straight fade).",
+                            style="Muted.TLabel"))
 
     def build_scene(self, parent):
         self.strip = tk.Frame(parent, bg=DARK["bg"])
@@ -284,7 +294,8 @@ class Review(tk.Tk):
         ttk.Label(parent, text="Click a picture to play from there.", style="Muted.TLabel").pack(anchor="w")
 
         ttk.Label(parent, text="What was said", style="Muted.TLabel").pack(anchor="w", pady=(10, 2))
-        self.lines = tk.Text(parent, height=8, bg=DARK["field"], fg=DARK["fg"], relief="flat", wrap="word",
+        self.lines = tk.Text(parent, height=8, width=30, bg=DARK["field"],  # width: as wide as the column
+                             fg=DARK["fg"], relief="flat", wrap="word",
                              font=("Segoe UI", 11), padx=8, pady=6, cursor="arrow", insertwidth=0)
         self.lines.pack(fill="x")
         # words and lines are picked by clicking them (their tag bindings): the box's own text selection (drag,
@@ -301,25 +312,23 @@ class Review(tk.Tk):
         self.lines.tag_configure("linepick", background="#33415a")
         self.lines.tag_bind("line", "<Enter>", lambda e: self.lines.configure(cursor="hand2"))
         self.lines.tag_bind("line", "<Leave>", lambda e: self.lines.configure(cursor="arrow"))
-        row_w = ttk.Frame(parent)
-        row_w.pack(anchor="w", pady=(4, 0))
-        self.word_btn = ttk.Button(row_w, text="Change a word in the picked line", command=self.change_word)
-        self.word_btn.pack(side="left")
-        self.word_note = ttk.Label(row_w, style="Muted.TLabel")
-        self.word_note.pack(side="left", padx=8)
+        row_w = fs.Flow(parent, gap=8)
+        row_w.pack(anchor="w", fill="x", pady=(4, 0))
+        self.word_btn = row_w.add(ttk.Button(row_w, text="Change a word in the picked line", command=self.change_word), 0)
+        self.word_note = row_w.add(ttk.Label(row_w, style="Muted.TLabel"))
 
         choice = ttk.Frame(parent)
         choice.pack(anchor="w", pady=(12, 0), fill="x")
         ttk.Label(choice, text="Your choice", style="Muted.TLabel").pack(anchor="w")
-        row = ttk.Frame(choice)
-        row.pack(anchor="w", pady=4)
+        row = self.choice_row = fs.Flow(choice, gap=14)
+        row.pack(anchor="w", fill="x", pady=4)
         self.action = tk.StringVar()
         self.radios = {}
         for a in fc.ACTIONS:
-            r = ttk.Radiobutton(row, text=ACTION_TEXT[a], value=a, variable=self.action, command=self.chose)
-            r.pack(side="left", padx=(0, 14))
+            r = row.add(ttk.Radiobutton(row, text=ACTION_TEXT[a], value=a, variable=self.action, command=self.chose))
             self.radios[a] = r
-        self.remove_btn = ttk.Button(row, text="Remove this flag", command=self.remove_own)   # flags of your own
+        self.remove_btn = row.add(ttk.Button(row, text="Remove this flag", command=self.remove_own))   # your own flags
+        row.show(self.remove_btn, False)
         say = ttk.Frame(choice)
         say.pack(anchor="w", pady=(4, 0))
         ttk.Label(say, text="Say instead:").pack(side="left")
@@ -333,17 +342,112 @@ class Review(tk.Tk):
         self.overlap.pack(anchor="w", pady=(8, 0))
         self.join_btn = ttk.Button(choice, command=self.join_near)       # shown when a cut is close to another
 
+    def fit_layout(self):
+        """The screen fitted to the room there is (bigger Windows text, a small screen, a smaller window). Wide: the
+        player with the cut under it, and the scene and your choice beside them (as at 100 % on a big screen). Less
+        room: the cut's rows under both. Narrow: one under the other. The player as big as there is room for, up to
+        its full size, and smaller (down to a third) to keep the cut under it in view; rows of buttons wrap. What
+        still does not fit is scrolled to (self.body)."""
+        c = self.body.canvas
+        W, H = c.winfo_width(), c.winfo_height()
+        if W <= 1 or H <= 1 or self.fitted == (W, H):
+            return
+        self.fitted = (W, H)
+        self.body.hold()                  # (the scroll bars looked at once it is all fitted, not in between)
+        try:
+            self.fit_body(W, H)
+        finally:
+            self.body.release()
+
+    def fit_body(self, W, H):
+        s = fs.scale(self)
+        gap, big = int(16 * s), int(SCREEN_W * s)
+        need_b = int(320 * s)                                     # (your choice's buttons wrap when narrower)
+        need_cut = self.cut_row.winfo_reqwidth()                  # the cut's ends do not wrap
+        if W - gap - need_b >= need_cut:
+            how, pw = "wide", W - gap - need_b
+        elif W - gap - need_b >= int(380 * s):
+            how, pw = "beside", W - gap - need_b
+        else:
+            how, pw = "under", W
+        if how != self.arranged:
+            self.arranged = how
+            for w in (self.col_a, self.col_cut, self.col_b):
+                w.grid_forget()
+            inner = self.body.inner
+            for i in range(3):
+                inner.columnconfigure(i, weight=0)
+                inner.rowconfigure(i, weight=0)
+            self.col_a.grid(row=0, column=0, sticky="new" if how == "under" else "nw")
+            if how == "under":
+                self.col_cut.grid(row=1, column=0, sticky="new", pady=(4, 0))
+                self.col_b.grid(row=2, column=0, sticky="nsew", pady=(gap, 0))
+                inner.columnconfigure(0, weight=1)
+                inner.rowconfigure(2, weight=1)
+            else:
+                self.col_b.grid(row=0, column=1, rowspan=2 if how == "wide" else 1, sticky="nsew", padx=(gap, 0))
+                self.col_cut.grid(row=1, column=0, columnspan=1 if how == "wide" else 2, sticky="nw", pady=(4, 0))
+                inner.columnconfigure(1, weight=1)
+                inner.rowconfigure(1, weight=1)
+        self.size_player(min(big, pw))
+        self.update_idletasks()
+        if how != "under":    # the player smaller, when that keeps the cut under it in view
+            rest = self.col_a.winfo_reqheight() - self.screen_h + self.col_cut.winfo_reqheight()
+        else:                 # (one under the other: the player and its buttons in at most half the height)
+            rest = self.col_a.winfo_reqheight() - self.screen_h + H // 2
+        if rest + self.screen_h > H:
+            self.size_player(min(self.screen_w, max(big // 3, round((H - rest) * SCREEN_W / SCREEN_H))))
+        self.update_idletasks()
+        col_a = max(self.screen_w, self.col_a.winfo_reqwidth())
+        self.play_note.configure(wraplength=col_a)
+        self.cut_hint.configure(wraplength=max(col_a, need_cut) if how != "beside" else max(need_cut, W - 8))
+        room_b = W if how == "under" else W - gap - max(col_a, need_cut if how == "wide" else 0)
+        for label in (self.hint, self.overlap):
+            label.configure(wraplength=max(200, room_b - 8))
+        right = self.lang.master.winfo_width()
+        self.why.configure(wraplength=max(300, right - 8))
+        beside = self.lang_btn.winfo_reqwidth() + self.done.winfo_reqwidth() + int(220 * s) <= right
+        if beside != self.done_beside:          # Done beside the language, or on a row of its own above Next scene
+            self.done_beside = beside
+            self.done.pack_forget()
+            if beside:
+                self.done.pack(in_=self.lang, side="right", padx=(12, 0), before=self.lang_note)
+                self.done.lift(self.lang)
+            else:
+                self.done.pack(in_=self.lang.master, side="bottom", anchor="e", pady=(8, 0), before=self.lang)
+        self.lang_note.configure(wraplength=max(200, right - self.lang_btn.winfo_reqwidth()
+                                                - (self.done.winfo_reqwidth() if beside else 0) - 40))
+        if self.current and abs(self.col_b.winfo_width() - getattr(self, "thumbs_for", 0)) > 40:
+            self.show_thumbs()
+
+    def fit_lines(self):
+        """What was said: as tall as its lines (3 to 8 rows), so a short scene leaves room for the rest."""
+        t = self.lines
+        t.update_idletasks()
+        try:
+            rows = int(t.count("1.0", "end", "displaylines")[0])
+        except (tk.TclError, TypeError, IndexError):
+            rows = int(t.index("end-1c").split(".")[0])
+        t.configure(height=min(8, max(3, rows)))
+
+    def size_player(self, w):
+        """The player (and the seek bar under it) w pixels wide, at the movie screen's shape."""
+        self.screen_w, self.screen_h = w, round(w * SCREEN_H / SCREEN_W)
+        self.screen.configure(width=self.screen_w, height=self.screen_h)
+        self.bar.configure(width=self.screen_w)
+        self.no_player_text.configure(wraplength=max(200, self.screen_w - 80))
+
     def cut_end(self, parent, text, end):
         """One end of the cut: label, shot jump back, steps back (big to small), the time, steps on, shot jump on."""
         ttk.Label(parent, text=text, width=9).pack(side="left")
         ttk.Button(parent, text="⏮", width=3, command=lambda: self.move(end, -1)).pack(side="left", padx=(0, 4))
         for step in sorted(fc.STEPS, reverse=True):
-            ttk.Button(parent, text=f"−{step:g}", width=5,
+            ttk.Button(parent, text=f"−{step:g}", width=4,
                        command=lambda s=step: self.move(end, -1, s)).pack(side="left", padx=1)
         shown = ttk.Label(parent, width=11, anchor="center", font=("Consolas", 12))
         shown.pack(side="left", padx=4)
         for step in sorted(fc.STEPS):
-            ttk.Button(parent, text=f"+{step:g}", width=5,
+            ttk.Button(parent, text=f"+{step:g}", width=4,
                        command=lambda s=step: self.move(end, 1, s)).pack(side="left", padx=1)
         ttk.Button(parent, text="⏭", width=3, command=lambda: self.move(end, 1)).pack(side="left", padx=(4, 0))
         return shown
@@ -646,10 +750,7 @@ class Review(tk.Tk):
         self.why.configure(text=("A cut of your own." if f["kind"] == "visual" else "A word change of your own.")
                            if f.get("own") else "Flagged for: " + "; ".join(fc.reason_text(r) for r in f["reasons"]))
         self.picked_line = None
-        if f.get("own"):
-            self.remove_btn.pack(side="left", padx=(10, 0))
-        else:
-            self.remove_btn.pack_forget()
+        self.choice_row.show(self.remove_btn, bool(f.get("own")))
         self.word_pick = tuple(d["words"]) if d.get("words") else None
         self.action.set(d.get("action") or "")
         self.say.set(d.get("say", ""))
@@ -687,7 +788,8 @@ class Review(tk.Tk):
         self.update_idletasks()
         per_row = (THUMBS + 1) // 2
         room = self.strip.master.winfo_width() or 600              # the column, not the strip (which may overflow)
-        width = max(110, min(210, room // per_row - 18))
+        self.thumbs_for = room
+        width = max(80, min(210, room // per_row - 18))
         for n, k in enumerate(ks):
             t = k * self.step
             p = self.frames / f"{k:05d}.jpg"
@@ -742,6 +844,7 @@ class Review(tk.Tk):
                 t.insert("end", text, line)
             t.insert("end", "\n")
         t.configure(state="disabled")
+        self.fit_lines()
         self.show_word_button()
 
     def pick_word(self, w, event):
@@ -1188,8 +1291,9 @@ def edit_settings(root, on_saved=None):
     win.title("FamilyCut - Settings")
     win.transient(root)
     win.configure(bg=DARK["bg"])
-    win.resizable(True, False)
-    outer = ttk.Frame(win, padding=14)
+    area = fs.ScrollArea(win)            # scrolled when the screen is too small for it (Save and Cancel stay in view)
+    area.pack(fill="both", expand=True)
+    outer = ttk.Frame(area.inner, padding=(14, 14, 14, 0))
     outer.pack(fill="both", expand=True)
     tabs = ttk.Notebook(outer)
     tabs.pack(fill="both", expand=True)
@@ -1339,10 +1443,11 @@ def edit_settings(root, on_saved=None):
             on_saved()
         win.destroy()
 
-    buttons = ttk.Frame(outer)
-    buttons.pack(anchor="e", pady=(12, 0))
+    buttons = ttk.Frame(win, padding=(14, 12, 14, 14))
+    buttons.pack(side="bottom", anchor="e", before=area)
     ttk.Button(buttons, text="Save", command=save).pack(side="left")
     ttk.Button(buttons, text="Cancel", command=win.destroy).pack(side="left", padx=(8, 0))
+    fs.fit_dialog(win, area)
     win.grab_set()
 
 def plex_rows(box, row):

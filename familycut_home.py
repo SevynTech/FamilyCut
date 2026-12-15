@@ -24,6 +24,7 @@ from tkinter import font as tkfont
 
 import familycut as fc
 import familycut_gui as gui
+import fitscreen as fs  # windows that fit the screen at any Windows scaling (shared with ProfMute and SubSync)
 import familycut_language as fl
 import libraryview as lv
 import notify  # notifications on your phone through ntfy (shared with ProfMute)
@@ -125,8 +126,7 @@ class Home(tk.Tk):
         self.synced = lv.SubSyncRecords()        # the SubSync column: what SubSync last did to each movie's subtitles
         self.planned = {os.path.normcase(p) for p in fc.load_settings().get("planned") or [] if isinstance(p, str)}
         self.title(f"FamilyCut {fc.__version__}")
-        self.geometry("1360x800")
-        self.minsize(1100, 600)
+        fs.fit(self, 1360, 800, 900, 520)
         fc.restore_window(self, "home_window")       # where it was and how big, last time
         self.configure(bg=DARK["bg"])
         gui.dark_style(self)
@@ -160,9 +160,13 @@ class Home(tk.Tk):
         self.split = ttk.PanedWindow(self, orient="vertical")
         self.split.pack(fill="both", expand=True, padx=12, pady=(4, 12))
         panes = ttk.Frame(self.split)
-        right = ttk.Frame(panes, padding=(14, 0, 0, 0), width=440)
-        right.pack(side="right", fill="y")
-        right.pack_propagate(False)
+        wide = int(440 * fs.scale(self))                 # (as wide as at 100 %, for the bigger text)
+        side = fs.ScrollArea(panes, width=wide + 18)     # scrolled when the window is too short for all of it
+        side.pack(side="right", fill="y")
+        side.pack_propagate(False)
+        side.grid_propagate(False)
+        right = ttk.Frame(side.inner, padding=(14, 0, 0, 0))
+        right.pack(fill="both", expand=True)
         left = ttk.Frame(panes)
         left.pack(side="left", fill="both", expand=True)
         self.view = lv.LibraryView(
@@ -175,30 +179,25 @@ class Home(tk.Tk):
         ttk.Button(self.view.buttons, text="Settings...",
                    command=lambda: gui.edit_settings(self, self.load_library)).pack(side="right")
 
-        self.picked = ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left",
+        self.picked = ttk.Label(right, style="Muted.TLabel", wraplength=wide - 40, justify="left",
                                 text="Pick a movie (Ctrl or Shift for several, Ctrl+A for all). A show or a season counts as "
                                      "all its episodes.")
         self.picked.pack(anchor="w")
-        acts = ttk.Frame(right)
+        acts = fs.Flow(right, row_gap=6)                  # (rows that wrap when the panel is narrower than they are)
         acts.pack(anchor="w", fill="x", pady=(8, 0))
-        self.scan_btn = ttk.Button(acts, text="Scan", style="Big.TButton", command=self.queue_scans)
-        self.review_btn = ttk.Button(acts, text="Review...", command=self.review)
-        self.lang_btn = ttk.Button(acts, text="Clean the language...", command=self.clean_language)
-        row2 = ttk.Frame(acts)
-        self.make_btn = ttk.Button(row2, text="Make the FamilyCut Edition", command=self.queue_makes)
-        self.forget_btn = ttk.Button(row2, text="Forget the scan...", command=self.forget_scans)
-        self.plan_btn = ttk.Button(row2, text="Mark as planned", command=self.toggle_planned)
-        for i, b in enumerate((self.scan_btn, self.review_btn, self.lang_btn)):
-            b.grid(row=0, column=i, sticky="w", padx=(0, 6))
-        row2.grid(row=1, column=0, columnspan=3, sticky="w", pady=(6, 0))
-        self.make_btn.pack(side="left", padx=(0, 6))
-        self.forget_btn.pack(side="left")
-        self.plan_btn.pack(side="left", padx=(6, 0))
+        self.scan_btn = acts.add(ttk.Button(acts, text="Scan", style="Big.TButton", command=self.queue_scans), 0)
+        self.review_btn = acts.add(ttk.Button(acts, text="Review...", command=self.review))
+        self.lang_btn = acts.add(ttk.Button(acts, text="Clean the language...", command=self.clean_language))
+        row2 = fs.Flow(right, row_gap=6)
+        row2.pack(anchor="w", fill="x", pady=(6, 0))
+        self.make_btn = row2.add(ttk.Button(row2, text="Make the FamilyCut Edition", command=self.queue_makes), 0)
+        self.forget_btn = row2.add(ttk.Button(row2, text="Forget the scan...", command=self.forget_scans))
+        self.plan_btn = row2.add(ttk.Button(row2, text="Mark as planned", command=self.toggle_planned))
         self.guide(right).pack(anchor="w", fill="x", pady=(8, 0))
 
         self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0)
         self.bar.pack(fill="x", pady=(14, 4))
-        self.job_note = ttk.Label(right, style="Muted.TLabel", wraplength=400, justify="left")
+        self.job_note = ttk.Label(right, style="Muted.TLabel", wraplength=wide - 40, justify="left")
         self.job_note.pack(anchor="w")
 
         ttk.Label(right, text="Queue", style="Head.TLabel").pack(anchor="w", pady=(12, 4))
@@ -213,8 +212,9 @@ class Home(tk.Tk):
         self.stop_btn.pack(side="left", padx=6)
         qframe = ttk.Frame(right)
         qframe.pack(fill="both", expand=True)
-        self.qtree = ttk.Treeview(qframe, columns=("what", "state"), show="headings", height=5, selectmode="extended")
-        for key, text, w in (("what", "Job", 290), ("state", "State", 110)):
+        self.qtree = ttk.Treeview(qframe, columns=("what", "state"), show="headings", height=2,   # (it fills the
+                                  selectmode="extended")                                       #  room there is)
+        for key, text, w in (("what", "Job", int(250 * fs.scale(self))), ("state", "State", int(100 * fs.scale(self)))):
             self.qtree.heading(key, text=text)
             self.qtree.column(key, width=w, anchor="w")
         qscroll = ttk.Scrollbar(qframe, command=self.qtree.yview)
