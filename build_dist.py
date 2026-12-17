@@ -33,7 +33,7 @@ SUBSYNC_DIST = HERE.parent / "SubSync" / "dist"
 UV_SHA256 = "2bfbe53d3cc95799e98fa08323b04844fc01d4f8c87dd5c00089e43f6554f162"      # uv 0.13.0, official Windows build
 COPY = ["familycut.py", "familycut_home.py", "familycut_gui.py", "familycut_scan.py", "familycut_cut.py",
         "familycut_language.py", "familycut_player.py", "familycut_plex.py", "editions.py", "libraryview.py", "fitscreen.py", "notify.py",
-        "downloads.py", "logins.py", "familycut.ico",
+        "downloads.py", "logins.py", "jellyfin.py", "familycut.ico",
         "pyproject.toml", "uv.lock", "README.md", "CHANGELOG.md", "LICENSE", "THIRD-PARTY-NOTICES.md",
         "launcher/FamilyCut.cs", "launcher/make_icon.py",
         "licenses/uv-LICENSE-MIT.txt", "licenses/uv-LICENSE-APACHE.txt", "licenses/mpv-GPL-3.0.txt"]

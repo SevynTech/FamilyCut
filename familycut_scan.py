@@ -8,7 +8,7 @@ the graphics card) looks and reads, and every flag is only a suggestion for the 
   2. A broad first look at every picture (kiss, romance, nudity, provocative dancing or posing, who is in it).
   3. A strict second look at the candidates, each with the pictures just before and after it.
   4. The dialogue: the subtitles read in chunks (same-sex relationships and sexual orientation talked about), each hit checked again with the
-     lines around it; the cast and each character's sex come from Plex when a Plex server is set.
+     lines around it; the cast and each character's sex come from Plex or Jellyfin when a server is set.
   5. The subtitle timing (measured on the dialogue channel), shot changes around each flag, and the suggested cuts.
 
 Every step keeps what it has done in the movie's folder in work\\, so a stopped scan goes on where it stopped.
@@ -32,6 +32,7 @@ from pathlib import Path
 import downloads
 import familycut as fc
 import familycut_plex as fp
+import jellyfin as jf
 
 STEP = 3.0                  # seconds between pictures
 FRAME_W = fc.FRAME_W        # picture width (the AI and the review screen's thumbnails)
@@ -368,8 +369,21 @@ def embedded_subtitles(movie, target):
     return target if r.returncode == 0 and target.exists() and target.stat().st_size else None
 
 
-def plex_cast(movie, say):
-    """The movie's characters from Plex: ["Character (played by Actor)"], or [] without a Plex server or a match."""
+def server_cast(movie, say):
+    """The movie's characters from the media server chosen in Settings: ["Character (played by Actor)"], or []
+    without a server or a match."""
+    if fc.media_server() == "jellyfin":
+        server = fc.load_jellyfin()
+        if not server:
+            return []
+        try:
+            cast = jf.cast(server["url"], server["key"], movie, "FamilyCut")
+            if cast:
+                say(f"  Jellyfin knows {len(cast)} character(s) in this movie.")
+            return cast
+        except Exception as e:
+            say(f"  The cast could not be read from Jellyfin ({str(e)[:120]}); the dialogue is read without it.")
+            return []
     plex = fc.load_plex()
     if not plex:
         return []
@@ -445,7 +459,7 @@ class Scan:
                 timing.update(fc.subtitle_timing(self.movie, cues, say=lambda *_: None))
             timer = threading.Thread(target=measure, daemon=True)
             timer.start()
-        cast = plex_cast(self.movie, self.say) if cues else []
+        cast = server_cast(self.movie, self.say) if cues else []
         with Gemma(self.say, self.stop) as gemma:
             first = self.first_look(gemma)
             closer = self.closer_look(gemma, first)

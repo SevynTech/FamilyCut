@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.2.1 - 2026-12-16 - Jellyfin test (pre-release, not tested on a Jellyfin server)
+
+- **Jellyfin (new, not tested yet).** Settings now has a choice of media server: Plex or Jellyfin. With Jellyfin,
+  editions are named the way Jellyfin lists versions of a movie (`Iron Man (2008) - FamilyCut.mkv`, and
+  `<episode> - FamilyCut.mkv` for an episode), and after each new edition the Jellyfin server is told about it, with an
+  API key saved encrypted like the Plex token. FamilyCut also reads the movie's cast from Jellyfin, as it does from Plex.
+  ProfMute and FamilyCut find editions in either naming, so switching loses none. I don't have a Jellyfin server, so
+  this has not been tested on one: if you try it, please tell me how it went on GitHub. With Plex nothing changes.
+- The **Plex** settings are now called **Libraries**, since they hold both servers.
+
 ## 1.0.2 - 2026-12-15
 
 - **Bigger Windows text and small screens** ([issue #1](https://github.com/SevynTech/FamilyCut/issues/1)). With
