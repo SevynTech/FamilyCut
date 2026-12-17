@@ -23,6 +23,7 @@ import familycut_language as fl
 import fitscreen as fs  # windows that fit the screen at any Windows scaling (shared with ProfMute and SubSync)
 import familycut_player as fp
 import familycut_plex as plexscan
+import jellyfin
 import notify  # notifications on your phone through ntfy (shared with ProfMute)
 
 DARK = dict(bg="#1e1e1e", panel="#252526", field="#2b2b2b", fg="#e6e6e6", muted="#9a9a9a", border="#3c3c3c",
@@ -1283,10 +1284,11 @@ class Review(tk.Tk):
 
 
 def edit_settings(root, on_saved=None):
-    """Settings that last: what the scan flags besides what it always flags (familycut.load_flag_options), where
-    the Plex libraries are, so each FamilyCut Edition goes to the right editions library (familycut.load_libraries; until
-    set here, ProfMute's are used), the Plex server told to scan each new copy (familycut.load_plex; likewise),
-    and what encodes the edition's picture."""
+    """Settings that last: what the scan flags besides what it always flags (familycut.load_flag_options), the
+    media server (Plex or Jellyfin: how editions are named, familycut.media_server) and where the libraries are, so
+    each FamilyCut Edition goes to the right editions library (familycut.load_libraries; until set here, ProfMute's
+    are used), the server told about each new copy (familycut.load_plex / load_jellyfin; likewise), and what encodes
+    the edition's picture."""
     win = tk.Toplevel(root)
     win.title("FamilyCut - Settings")
     win.transient(root)
@@ -1299,7 +1301,7 @@ def edit_settings(root, on_saved=None):
     tabs.pack(fill="both", expand=True)
     flag_tab, box, copy_tab, alerts = (ttk.Frame(tabs, padding=18) for _ in range(4))
     tabs.add(flag_tab, text="  What to flag  ")
-    tabs.add(box, text="  Plex  ")
+    tabs.add(box, text="  Libraries  ")
     tabs.add(copy_tab, text="  Making the edition  ")
     tabs.add(alerts, text="  Notifications  ")
     alerts.columnconfigure(1, weight=1)
@@ -1363,16 +1365,44 @@ def edit_settings(root, on_saved=None):
         else "SubSync was not found. It comes with FamilyCut: run FamilyCut's installer again to put it back.")).grid(
         row=12, column=0, sticky="w", padx=(26, 0), pady=(2, 0))
 
+    # the media server: how editions are named, and which server is told about them
+    server = tk.StringVar(value=fc.media_server())
+    ttk.Label(box, text="Media server", style="Head.TLabel").grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
+    choice = ttk.Frame(box)
+    choice.grid(row=1, column=0, columnspan=3, sticky="w")
+    ttk.Radiobutton(choice, variable=server, value="plex", text="Plex").pack(side="left")
+    ttk.Radiobutton(choice, variable=server, value="jellyfin", text="Jellyfin (new, not tested yet)").pack(
+        side="left", padx=(18, 0))
+    ttk.Label(box, style="Muted.TLabel", wraplength=640, justify="left", text=(
+        "Each server lists a clean copy best when it is named its own way, so FamilyCut and ProfMute name their "
+        "editions for the one chosen here. Editions already made keep their names, and both programs still find "
+        "them.")).grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
+    if fc.borrowed("media_server"):
+        ttk.Label(box, style="Muted.TLabel", text="Chosen in ProfMute's settings.").grid(
+            row=3, column=0, columnspan=3, sticky="w", pady=(4, 0))
+
     R = 4                     # the rows below start here
-    ttk.Label(box, text="Plex libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
-                                                                   pady=(0, 6))
-    ttk.Label(box, wraplength=640, justify="left", text=(
-        "Tell FamilyCut where your Plex libraries are, and each FamilyCut Edition goes to the right editions library "
-        "by itself (ProfMute Editions go there too).\n\nA movie goes into its own folder in the movie editions "
-        "library, as \"Movie (Year) {edition-FamilyCut}.mkv\". An episode goes into its show's folder and season "
-        "folder in the TV editions library, as \"Show {edition-FamilyCut}\\Season 1\\<episode>.mkv\". Anything in the TV library counts as "
-        "an episode and anything in the movie library as a movie; a file from anywhere else is an episode when "
-        "its name has an episode number (S01E02 or 1x02).")).grid(row=R + 1, column=0, columnspan=3, sticky="w")
+    ttk.Label(box, text="Libraries", style="Head.TLabel").grid(row=R, column=0, columnspan=3, sticky="w",
+                                                              pady=(20, 6))
+    naming = tk.StringVar()
+
+    def show_naming(*_):
+        naming.set(
+            "Tell FamilyCut where your libraries are, and each FamilyCut Edition goes to the right editions library "
+            "by itself (ProfMute Editions go there too).\n\n" + (
+                "A movie goes into its own folder in the movie editions library, as \"Movie (Year) - FamilyCut.mkv\", "
+                "which Jellyfin lists as a version of the movie. An episode goes into the same show and season "
+                "folders in the TV editions library, as \"<episode> - FamilyCut.mkv\"; without a TV editions library, "
+                "next to the episode." if server.get() == "jellyfin" else
+                "A movie goes into its own folder in the movie editions library, as \"Movie (Year) {edition-FamilyCut}"
+                ".mkv\". An episode goes into its show's folder and season folder in the TV editions library, as "
+                "\"Show {edition-FamilyCut}\\Season 1\\<episode>.mkv\".") +
+            " Anything in the TV library counts as an episode and anything in the movie library as a movie; a file "
+            "from anywhere else is an episode when its name has an episode number (S01E02 or 1x02).")
+    show_naming()
+    server.trace_add("write", show_naming)
+    ttk.Label(box, wraplength=640, justify="left", textvariable=naming).grid(row=R + 1, column=0, columnspan=3,
+                                                                            sticky="w")
     if borrowed:
         ttk.Label(box, style="Muted.TLabel", text="Filled in from ProfMute's settings.").grid(
             row=R + 2, column=0, columnspan=3, sticky="w", pady=(6, 0))
@@ -1411,20 +1441,17 @@ def edit_settings(root, on_saved=None):
         "The graphics card choice needs an NVIDIA card; none that can encode video was found.")).grid(
         row=2, column=0, sticky="w", pady=(4, 0))
 
-    plex_url, plex_token = plex_rows(box, R + 8)
+    logins_of = server_rows(box, R + 8, server)
 
     def save():
         try:
-            url, token = plexscan.server_url(plex_url.get()), plex_token.get().strip()
-        except plexscan.PlexError as e:
+            servers = logins_of()
+        except (plexscan.PlexError, jellyfin.JellyfinError, ValueError) as e:
             return messagebox.showerror("FamilyCut", str(e), parent=win)
         try:
             alerts_now = ntfy_get()
         except notify.NotifyError as e:
             return messagebox.showerror("FamilyCut", str(e), parent=win)
-        if bool(url) != bool(token):
-            return messagebox.showerror("FamilyCut", "For the Plex server, fill in both the address and the "
-                                        "token, or leave both empty.", parent=win)
         new = {k: str(Path(v.get().strip().strip('"'))) for k, v in vars_.items() if v.get().strip()}
         missing = [label for key, label in rows if key in new and not Path(new[key]).is_dir()]
         if missing and not messagebox.askyesno("FamilyCut", "These folders were not found: " + ", ".join(missing)
@@ -1436,7 +1463,7 @@ def edit_settings(root, on_saved=None):
                                             "(or the other way round).", parent=win)
         fc.save_settings(libraries=new, encoder=encoder.get(), flag={k: v.get() for k, v in flag_vars.items()},
                          **({"subsync": subsync_var.get()} if have_subsync else {}),
-                         plex={"url": url, "token": token} if url else {},
+                         media_server=server.get(), **servers,
                          # no topic and none saved before: nothing saved, so ProfMute's are still used if set later
                          **({"ntfy": alerts_now} if alerts_now["topic"] or "ntfy" in fc.load_settings() else {}))
         if on_saved:
@@ -1450,49 +1477,77 @@ def edit_settings(root, on_saved=None):
     fs.fit_dialog(win, area)
     win.grab_set()
 
-def plex_rows(box, row):
-    """The Plex server rows of Settings (grid rows row .. row+5): address, token (hidden unless "Show"), and a
-    Test button. Like ProfMute's (profmute_gui.plex_rows). -> (address var, token var)"""
-    plex = fc.load_plex()
-    ttk.Label(box, text="Plex server (optional)", style="Head.TLabel").grid(row=row, column=0, columnspan=3,
-                                                                           sticky="w", pady=(20, 6))
-    ttk.Label(box, wraplength=640, justify="left", text=(
-        "Plex often does not notice new files on a network drive by itself. Give FamilyCut your Plex server's "
-        "address and token, and after each FamilyCut Edition it asks Plex to scan just that edition's folder, so it shows "
-        "up within seconds. Only your own server is contacted." + (
-            "\nFilled in from ProfMute's settings." if plex and "plex" not in fc.load_settings() else ""))).grid(
-        row=row + 1, column=0, columnspan=3, sticky="w")
-    url, token, status = tk.StringVar(value=plex.get("url", "")), tk.StringVar(value=plex.get("token", "")), tk.StringVar()
+def server_rows(box, row, server):
+    """The media server rows of Settings (grid rows row .. row+5): address, token or API key (hidden unless "Show"),
+    and a Test button, for the server chosen in `server` ("plex" / "jellyfin"); each keeps its own while the other is
+    shown. Like ProfMute's (profmute_gui.server_rows). -> a function giving what to save, {"plex": {...},
+    "jellyfin": {...}} ({} for one left empty); raises PlexError / JellyfinError / ValueError for what cannot be."""
+    saved = {"plex": fc.load_plex(), "jellyfin": fc.load_jellyfin()}
+    secret = {"plex": "token", "jellyfin": "key"}
+    values = {k: (tk.StringVar(value=saved[k].get("url", "")), tk.StringVar(value=saved[k].get(secret[k], "")))
+              for k in saved}
+    head, about, secret_name, help_text, status = (tk.StringVar() for _ in range(5))
+    ttk.Label(box, textvariable=head, style="Head.TLabel").grid(row=row, column=0, columnspan=3, sticky="w",
+                                                                pady=(20, 6))
+    ttk.Label(box, wraplength=640, justify="left", textvariable=about).grid(row=row + 1, column=0, columnspan=3,
+                                                                          sticky="w")
     ttk.Label(box, text="Address").grid(row=row + 2, column=0, sticky="w", pady=(10, 4))
-    ttk.Entry(box, textvariable=url, width=60).grid(row=row + 2, column=1, sticky="ew", padx=8, pady=(10, 4))
-    ttk.Label(box, text="Token").grid(row=row + 3, column=0, sticky="w", pady=4)
-    entry = ttk.Entry(box, textvariable=token, width=60, show="•")
+    url_entry = ttk.Entry(box, width=60)
+    url_entry.grid(row=row + 2, column=1, sticky="ew", padx=8, pady=(10, 4))
+    ttk.Label(box, textvariable=secret_name).grid(row=row + 3, column=0, sticky="w", pady=4)
+    entry = ttk.Entry(box, width=60, show="•")
     entry.grid(row=row + 3, column=1, sticky="ew", padx=8)
     shown = tk.BooleanVar(value=False)
     ttk.Checkbutton(box, text="Show", variable=shown,
                     command=lambda: entry.configure(show="" if shown.get() else "•")).grid(
         row=row + 3, column=2, sticky="w")
-    ttk.Label(box, style="Muted.TLabel", wraplength=560, justify="left", text=(
-        "The address is like 192.168.1.20; Plex's usual port, 32400, is added. If your server uses another "
-        "port, add it after a colon: 192.168.1.20:32401. " + plexscan.TOKEN_HELP)).grid(
+    ttk.Label(box, style="Muted.TLabel", wraplength=560, justify="left", textvariable=help_text).grid(
         row=row + 4, column=1, columnspan=2, sticky="w", padx=8, pady=(4, 0))
 
+    def show(*_):
+        kind = server.get()
+        url_entry.configure(textvariable=values[kind][0])
+        entry.configure(textvariable=values[kind][1])
+        borrowed = saved[kind] and kind not in fc.load_settings()
+        name = "Jellyfin" if kind == "jellyfin" else "Plex"
+        head.set(f"{name} server (optional)")
+        secret_name.set("API key" if kind == "jellyfin" else "Token")
+        about.set(
+            f"{name} often does not notice new files on a network drive by itself. Give FamilyCut your {name} server's "
+            "address and " + ("API key, and after each FamilyCut Edition it tells Jellyfin about the new file"
+                              if kind == "jellyfin" else
+                              "token, and after each FamilyCut Edition it asks Plex to scan just that edition's folder")
+            + ", so it shows up within seconds. FamilyCut also reads the movie's cast from it, which helps it read "
+            "the dialogue. Only your own server is contacted." + (
+                "\nFilled in from ProfMute's settings." if borrowed else ""))
+        help_text.set(
+            "The address is like 192.168.1.20; Jellyfin's usual port, 8096, is added. If your server uses another "
+            "port, add it after a colon: 192.168.1.20:8920. " + jellyfin.KEY_HELP.format(product="FamilyCut")
+            if kind == "jellyfin" else
+            "The address is like 192.168.1.20; Plex's usual port, 32400, is added. If your server uses another "
+            "port, add it after a colon: 192.168.1.20:32401. " + plexscan.TOKEN_HELP)
+        status.set("")
+    show()
+    server.trace_add("write", show)
+
     def test():
+        kind = server.get()
+        module = jellyfin if kind == "jellyfin" else plexscan
         try:
-            address, key = plexscan.server_url(url.get()), token.get().strip()
-        except plexscan.PlexError as e:
+            address, key = module.server_url(values[kind][0].get()), values[kind][1].get().strip()
+        except (plexscan.PlexError, jellyfin.JellyfinError) as e:
             return status.set(str(e))
         if not address or not key:
-            return status.set("Fill in both the address and the token first.")
-        status.set("Asking Plex...")
+            return status.set(f"Fill in both the address and the {secret_name.get().lower()} first.")
+        status.set(f"Asking {'Jellyfin' if kind == 'jellyfin' else 'Plex'}...")
         button.state(["disabled"])
         answer = []
 
         def work():
             try:
-                name, titles = plexscan.check(address, key, "FamilyCut")
+                name, titles = module.check(address, key, "FamilyCut")
                 answer.append(f"Connected to \"{name}\". Its libraries: " + (", ".join(titles) or "none") + ".")
-            except plexscan.PlexError as e:
+            except (plexscan.PlexError, jellyfin.JellyfinError) as e:
                 answer.append(str(e))
         threading.Thread(target=work, daemon=True).start()
 
@@ -1509,7 +1564,18 @@ def plex_rows(box, row):
     button.grid(row=row + 5, column=0, sticky="w", pady=(10, 0))
     ttk.Label(box, textvariable=status, wraplength=560, justify="left").grid(row=row + 5, column=1, columnspan=2,
                                                                             sticky="w", padx=8, pady=(10, 0))
-    return url, token
+
+    def logins_now():
+        out = {}
+        for kind, module in (("plex", plexscan), ("jellyfin", jellyfin)):
+            url, key = module.server_url(values[kind][0].get()), values[kind][1].get().strip()
+            if bool(url) != bool(key):
+                raise ValueError(f"For the {'Jellyfin' if kind == 'jellyfin' else 'Plex'} server, fill in both the "
+                                 f"address and the {'API key' if kind == 'jellyfin' else 'token'}, or leave both empty.")
+            if url or kind in fc.load_settings() or kind == "plex":
+                out[kind] = {"url": url, secret[kind]: key} if url else {}
+        return out
+    return logins_now
 
 
 def main():

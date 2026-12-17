@@ -41,6 +41,7 @@ import numpy as np
 import familycut as fc
 import familycut_language as fl
 import familycut_plex as fp
+import jellyfin as jf
 
 EDITION = "FamilyCut"
 CRF, PRESET = 21, "slow"     # 21: about the size of the original, looks the same (tested)
@@ -404,7 +405,7 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
                                                      if sound != movie else None)})
     fc.save(results, data)
     work.unlink(missing_ok=True)
-    tell_plex(out, say)
+    tell_server(out, say)
     return out
 
 
@@ -435,9 +436,20 @@ def language_only(results, data, movie, force, say, out=None):
     return out
 
 
-def tell_plex(out, say=print):
-    """The FamilyCut Edition is made: ask the Plex server, when one is set (Settings), to scan its folder so it shows up at once.
-    Never fails the make: the edition is there either way."""
+def tell_server(out, say=print):
+    """The FamilyCut Edition is made: tell the media server chosen in Settings, when one is set, so it shows up at once
+    (Plex scans its folder; Jellyfin is told about the file). Never fails the make: the edition is there either way."""
+    if fc.media_server() == "jellyfin":
+        server = fc.load_jellyfin()
+        if not server:
+            return
+        try:
+            said = jf.scan(server["url"], server["key"], out, "FamilyCut")
+            say("  " + (said or "Jellyfin: the edition is not in one of the server's libraries, so Jellyfin was not "
+                               "told about it."))
+        except jf.JellyfinError as e:
+            say(f"  Jellyfin could not be told about the edition: {e}")
+        return
     plex = fc.load_plex()
     if not plex:
         return

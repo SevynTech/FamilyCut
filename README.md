@@ -13,7 +13,7 @@ comfortable with, you simply leave in.
 
 Everything runs on your own PC. A local AI looks at the pictures and reads the subtitles; nothing about your movies
 is sent anywhere. FamilyCut goes online to download the AI and the libraries it runs on, and, only if you choose to
-set them, to reach your own Plex server and an ntfy server for notifications (see
+set them, to reach your own Plex or Jellyfin server and an ntfy server for notifications (see
 [What it connects to](#what-it-connects-to)).
 
 ![FamilyCut's review screen: the flagged scenes on the left, the player with the cut in red on its bar, and the choice for the scene on the right](docs/familycut-review.png)
@@ -154,7 +154,7 @@ Be clear about what an AI can and cannot do:
 - **Who is in a scene** is harder to tell from a single picture, and the AI gets it wrong sometimes (a hug can look
   like an embrace). This is why you review every flag.
 - **Dialogue** is read from the subtitles. Who is speaking is a guess, so every dialogue flag is checked a second
-  time with the lines around it, and with the cast list from Plex when a Plex server is set.
+  time with the lines around it, and with the cast list from Plex or Jellyfin when a server is set.
 - Something that happens in less than 3 seconds can be missed (a quick moment in the background of a crowd scene),
   and so can anything that is only heard, not shown or in the subtitles.
 
@@ -188,8 +188,9 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
 
 ![FamilyCut's start screen: the movie library with each movie's status, flags, choices, SubSync column and editions, the buttons and the queue on the right](docs/familycut-main.png)
 
-1. **Settings**: tell FamilyCut where your Plex movie and TV libraries are, and where the editions should go (see
-   [Where the editions go](#where-the-editions-go)). Optionally set your Plex server (see [Plex server](#plex-server)).
+1. **Settings**: choose your media server (Plex or Jellyfin), tell FamilyCut where your movie and TV libraries are,
+   and where the editions should go (see [Where the editions go](#where-the-editions-go)). Optionally set your
+   server's address (see [Plex or Jellyfin server](#plex-or-jellyfin-server)).
    The start screen lists your libraries, what has been done to each movie, what SubSync last made of its subtitles
    (the **SubSync** column: "In sync", "Fixed", "Out of sync" or "Not sure", empty when SubSync has not looked at
    them), and whether it already has a FamilyCut Edition or a ProfMute Edition. A movie outside your libraries can
@@ -269,7 +270,7 @@ everything picked is planned already, to take the mark off. A planned movie lose
 
 ## Where the editions go
 
-You choose. In **Settings > Plex**, set a **Movie editions** and a **TV editions** folder (a "Clean Movies" and a
+You choose. In **Settings > Libraries**, set a **Movie editions** and a **TV editions** folder (a "Clean Movies" and a
 "Clean TV Shows" library, for example), and every edition goes there by itself:
 
 ```
@@ -297,6 +298,27 @@ movie with "FamilyCut" as its edition; kept in the same library as the original,
 editions of one movie, each with its own watch progress, so everyone can choose which one to play. Plex keeps
 editions for whole shows, not single episodes, so for TV the tag is on the show's folder.
 
+### With Jellyfin
+
+New, and **not tested on a Jellyfin server yet**, because I don't have one. If you try it, please tell me how it
+went in an [issue](https://github.com/SevynTech/FamilyCut/issues).
+
+Choose **Jellyfin** as the media server (**Settings > Libraries**). Jellyfin has no edition tags: it lists the files in a movie's
+folder named `<the folder's name> - <label>` as versions of that movie. So with Jellyfin chosen, ProfMute and
+FamilyCut name their editions that way:
+
+```
+Movies\Iron Man (2008)\Iron Man (2008).mkv
+  ->  Clean Movies\Iron Man (2008)\Iron Man (2008) - FamilyCut.mkv
+TV Shows\1883\Season 1\1883 S01E01 1883.mkv
+  ->  Clean TV Shows\1883\Season 1\1883 S01E01 1883 - FamilyCut.mkv
+```
+
+Without an editions library, the edition goes in the same folder as its original (an episode: in its season
+folder), and Jellyfin offers it as a version of the movie labelled "FamilyCut". For that, the original has to be named
+like its folder too (`Iron Man (2008).mkv`, or `Iron Man (2008) - 1080p.mkv`); otherwise Jellyfin lists them as two
+movies. Editions made before keep their names, and both programs find editions in either naming.
+
 **Deleting editions.** You can delete editions whenever you like, one or all of them, for example to start fresh.
 FamilyCut looks for them again when you switch back to its window (or press F5), so the edition columns show what is
 really there, and a movie whose FamilyCut Edition is gone can simply be made again. Your scans and choices are kept,
@@ -312,10 +334,10 @@ so making it again needs no new scan.
   and chose to cut the scene for is always dropped once its cut reaches it, so its words are never read after the
   cut. The edition's log lists every line left out, and why.
 
-## Plex server
+## Plex or Jellyfin server
 
 Optional. Plex often does not notice new files on a network drive until its next full library scan, which can be
-hours away. If you give FamilyCut your Plex server's address and token (in **Settings > Plex**, with a **Test**
+hours away. If you give FamilyCut your Plex server's address and token (in **Settings > Libraries**, with a **Test**
 button), then:
 
 - after each new edition, FamilyCut asks your server to scan just that edition's folder, so it shows up within
@@ -331,6 +353,13 @@ FamilyCut's settings on your PC. Leave the address and token empty and everythin
 To find your token: in Plex Web, pick any movie, choose **...** > **Get Info** > **View XML**, and copy the text
 after `X-Plex-Token=` at the end of the page's address. The address is your server's, like `192.168.1.20` (Plex's
 usual port 32400 is added, or give your own after a colon: `192.168.1.20:32401`).
+
+**Jellyfin** (new, not tested yet): choose **Jellyfin** as the media server (in **Settings > Libraries**) and give your
+server's address and an API key, then press **Test**. After each new edition, FamilyCut tells Jellyfin about the new
+file, so it scans just that folder, and its scans read the movie's cast from it. To make an API key: in Jellyfin, open **Dashboard > API Keys**, press
+**+** and name it (for example "FamilyCut"). Like a Plex token, the key is used only with your own server, never written
+to a log, and saved encrypted. The address is your server's, like `192.168.1.20` (Jellyfin's usual port 8096 is
+added, or give your own after a colon); an `https://` address behind a web server is used as you type it.
 
 ## Notifications
 
@@ -356,14 +385,14 @@ FamilyCut has no account, no telemetry and no update check. It connects to these
 - **GitHub and PyPI**, for Python and its libraries, the first time it is started after installing (by `uv`,
   which comes with it). When ffmpeg is missing, Windows' own `winget` installs it.
 - **GitHub and Hugging Face**, for llama.cpp and the Gemma 4 AI model, the first time you scan a movie.
-- **Your own Plex server and an ntfy server**, only if you set them. The Plex token is only ever sent to the Plex
-  server you typed in, and the ntfy login only to the ntfy server you typed in.
+- **Your own Plex or Jellyfin server and an ntfy server**, only if you set them. The Plex token or Jellyfin API key
+  is only ever sent to the server you typed in, and the ntfy login only to the ntfy server you typed in.
 
 **Downloads are checked.** Every AI file is fixed to one exact version and has its SHA-256 checksum in
 [downloads.py](downloads.py); every Python package has its checksum in [uv.lock](uv.lock). A file that does not match
 is deleted and not used. Files already on your PC are checked the same way before they are used.
 
-**Logins are encrypted.** The Plex token and your ntfy topic, user name and password are saved in
+**Logins are encrypted.** The Plex token, the Jellyfin API key and your ntfy topic, user name and password are saved in
 `familycut_settings.json`, in FamilyCut's folder, encrypted by Windows for your Windows account on this PC (Windows'
 Data Protection API). On another PC or in another account the file is of no use: there you type them in again. The
 three programs can read each other's, so you only type them in once.

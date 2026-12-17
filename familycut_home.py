@@ -1,4 +1,4 @@
-"""familycut_home - FamilyCut's start screen: your Plex movies and TV shows, what has been done to each, and a queue
+"""familycut_home - FamilyCut's start screen: your movies and TV shows, what has been done to each, and a queue
 that scans and makes FamilyCut Editions one after another (overnight, if you like).
 
     uv run pythonw familycut_home.py

@@ -19,6 +19,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import editions
 import logins
 
 __version__ = "1.0.2"
@@ -408,11 +409,14 @@ def profmute_problem():
     return None
 
 
-# ---------------------------------------------------------------- settings and where a FamilyCut Edition goes (Plex)
-# The same rules as ProfMute Editions, with FamilyCut's own edition tag. A movie's edition is a Plex edition,
-# "Iron Man (2008) {edition-FamilyCut}.mkv", in its own folder in the movie editions library; an episode keeps
-# its name and goes in "<show> {edition-FamilyCut}\Season N\" in the TV editions library (Plex keeps editions per show,
-# set on the show's folder). Without an editions library: next to the original (an episode: next to the show's folder).
+# ---------------------------------------------------------------- settings and where a FamilyCut Edition goes
+# The same rules as ProfMute Editions, with FamilyCut's own edition mark, named for the media server chosen in Settings
+# (editions.py). Plex: a movie's edition is a Plex edition, "Iron Man (2008) {edition-FamilyCut}.mkv", in its own
+# folder in the movie editions library; an episode keeps its name and goes in "<show> {edition-FamilyCut}\Season N\"
+# in the TV editions library (Plex keeps editions per show, set on the show's folder). Without an editions library:
+# next to the original (an episode: next to the show's folder). Jellyfin: a version of the movie, "Iron Man (2008) -
+# FamilyCut.mkv", in the same place; an episode's version goes in the same show and season folders of the TV editions
+# library, or next to the episode.
 
 APP_MUTEX = "SevynTech.FamilyCut"
 _running_mark = None
@@ -521,16 +525,49 @@ def _plex_in(data):
     return {"url": plex["url"].strip(), "token": plex["token"].strip()} if ok else {}
 
 
-def load_plex():
-    """The Plex server, asked to scan each new copy's folder (familycut_plex): {"url", "token"} or {} when not set.
-    FamilyCut's own, or (none set here yet) ProfMute's, so it is only typed in once."""
-    if "plex" in load_settings():
-        return _plex_in(load_settings())
+def _own_or_profmute(key, convert):
+    """A setting: FamilyCut's own, or (none set here yet) ProfMute's, so it is only typed in once."""
+    if key in load_settings():
+        return convert(load_settings())
     pm = find_profmute()
     try:
-        return _plex_in(logins.read(pm / "profmute_gui.json")) if pm else {}
+        return convert(logins.read(pm / "profmute_gui.json")) if pm else convert({})
     except Exception:
-        return {}
+        return convert({})
+
+
+def borrowed(key):
+    """True when a setting is not set in FamilyCut yet and comes from ProfMute's settings."""
+    if key in load_settings():
+        return False
+    pm = find_profmute()
+    try:
+        return bool(pm) and key in logins.read(pm / "profmute_gui.json")
+    except Exception:
+        return False
+
+
+def load_plex():
+    """The Plex server, asked to scan each new copy's folder (familycut_plex): {"url", "token"} or {} when not set."""
+    return _own_or_profmute("plex", _plex_in)
+
+
+def _jellyfin_in(data):
+    jf = data.get("jellyfin") if isinstance(data, dict) else None
+    ok = isinstance(jf, dict) and all(isinstance(jf.get(k), str) and jf[k].strip() for k in ("url", "key"))
+    return {"url": jf["url"].strip(), "key": jf["key"].strip()} if ok else {}
+
+
+def load_jellyfin():
+    """The Jellyfin server, told about each new copy (jellyfin.py): {"url", "key"} or {} when not set."""
+    return _own_or_profmute("jellyfin", _jellyfin_in)
+
+
+def media_server():
+    """"plex" or "jellyfin": the media server chosen in Settings, which decides how editions are named (editions.py)
+    and which server is told about them. Plex until Jellyfin is chosen."""
+    return _own_or_profmute("media_server", lambda d: "jellyfin" if isinstance(d, dict) and
+                            d.get("media_server") == "jellyfin" else "plex")
 
 
 def load_ntfy():
@@ -689,19 +726,25 @@ def _show(src, libs):
     return show, name, below
 
 
-def family_copy_path(src, libraries=None, edition=EDITION):
+def family_copy_path(src, libraries=None, edition=EDITION, style=None):
     """Where the FamilyCut Edition of src goes (see above); edition="ProfMute": where a ProfMute Edition made by
-    FamilyCut goes (a movie with nothing to cut, see familycut_cut.make)."""
+    FamilyCut goes (a movie with nothing to cut, see familycut_cut.make). style: "plex" or "jellyfin" (default: the
+    media server chosen in Settings)."""
     src, libs = Path(src), libraries or {}
+    style = style or media_server()
     if is_episode(src, libs):
         show, name, below = _show(src, libs)
+        if style == "jellyfin":                 # a version of the episode, beside it or in the same folders there
+            file = editions.with_edition(src.stem, edition, style) + ".mkv"
+            if libs.get("clean_tv") and name:
+                return Path(libs["clean_tv"]).joinpath(name, *below, file)
+            return src.with_name(file)
         file = src.stem + ".mkv"
         if libs.get("clean_tv") and name:
             return Path(libs["clean_tv"]).joinpath(with_edition(name, edition), *below, file)
         if show:
             return show.parent.joinpath(with_edition(show.name, edition), *below, file)
         return src.with_name(f"{src.stem} {{edition-{edition}}}.mkv")
-    file = with_edition(src.stem, edition) + ".mkv"
     if libs.get("clean_movies"):
         if inside(src, libs.get("movies")) and _parts(src.parent, libs["movies"]):
             folders = _parts(src.parent, libs["movies"])
@@ -709,5 +752,6 @@ def family_copy_path(src, libraries=None, edition=EDITION):
             folders = [src.parent.name]
         else:
             folders = [src.stem.rstrip(". ") or src.stem]
-        return Path(libs["clean_movies"]).joinpath(*folders, file)
-    return src.with_name(file)
+        return Path(libs["clean_movies"]).joinpath(*folders, editions.movie_stem(src.stem, folders[-1], edition, style)
+                                                   + ".mkv")
+    return src.with_name(editions.movie_stem(src.stem, src.parent.name, edition, style) + ".mkv")
