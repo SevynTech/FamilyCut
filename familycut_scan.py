@@ -363,9 +363,9 @@ class Scan:
         if self.dialogue_only and not cues:
             if new:                                 # nothing was done: the movie stays "Not scanned"
                 shutil.rmtree(self.dir, ignore_errors=True)
-            raise RuntimeError("No English subtitles were found, so there is no dialogue to read. Put an .srt file next "
-                               "to the movie and scan again, or use ProfMute's FamilyCut check: it listens to the "
-                               "movie and needs no subtitles.")
+            raise RuntimeError("No English subtitles were found, so there is no dialogue to read. Put an accurate .srt "
+                               "file next to the movie and scan again. (ProfMute's FamilyCut check can listen to the "
+                               "movie instead, but by hearing alone it misses far more.)")
         self.say(f"  Subtitles: {srt.name}" if srt else
                  "  No English subtitles found: only the pictures are checked, not the dialogue. (Put an .srt file "
                  "next to the movie and scan again to check the dialogue too.)")

@@ -209,8 +209,9 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
 
    **Scan the dialogue only** is for a movie you know has no scenes to cut, but that may have talk about sex or sexual
    orientation: the AI reads the subtitles and does not look at the pictures, so it takes minutes. Its status says
-   "(dialogue only)" until you scan the whole movie. It needs English subtitles; if a movie has none, use ProfMute's
-   **FamilyCut check**, which listens to the movie instead.
+   "(dialogue only)" until you scan the whole movie. It needs English subtitles; if a movie has none,
+   the best thing is to find an accurate `.srt` for it. ProfMute's **FamilyCut check** can listen to the movie instead,
+   but by hearing alone it misses far more.
 3. **Review**: double-click a scanned movie. For each flag choose **Cut the scene**, **Replace a word**, **Mute a
    word** or **Leave it in**. Adjust where a cut starts and ends (it snaps to shot changes, where cuts look
    cleanest), choose how long the sound fades (or None, for no fade), and preview the cut. When flags overlap, a

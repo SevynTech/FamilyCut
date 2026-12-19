@@ -6,7 +6,7 @@
   subtitles and does not look at the pictures, so it takes minutes instead of an hour. The movie's status says "(dialogue
   only)", so it never looks as if its pictures were checked. Scenes and choices from an earlier scan are kept, and a
   whole scan later on keeps the choices made here. It needs English subtitles; without them, ProfMute's new FamilyCut
-  check does the same by listening.
+  check can go by what it hears, but misses far more that way.
 - A part of the dialogue the AI gave no usable answer about was passed over without a word. Now it is asked again in
   smaller pieces, and if there is still no answer the scan says so instead of finishing.
 - When a movie's subtitle file was replaced by another one, scanning again kept the lines flagged in the old file. Now
