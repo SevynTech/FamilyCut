@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.3 - not released yet
+
+- **Scan the dialogue only**, a new button next to Scan, for a movie you know has no scenes to cut: the AI reads the
+  subtitles and does not look at the pictures, so it takes minutes instead of an hour. The movie's status says "(dialogue
+  only)", so it never looks as if its pictures were checked. Scenes and choices from an earlier scan are kept, and a
+  whole scan later on keeps the choices made here. It needs English subtitles; without them, ProfMute's new FamilyCut
+  check does the same by listening.
+- A part of the dialogue the AI gave no usable answer about was passed over without a word. Now it is asked again in
+  smaller pieces, and if there is still no answer the scan says so instead of finishing.
+- When a movie's subtitle file was replaced by another one, scanning again kept the lines flagged in the old file. Now
+  the new one is read.
+- Comes with ProfMute 2.0.3, where the same check can be run on a movie while its language is cleaned.
+
 ## 1.0.2 - 2026-12-15
 
 - **Bigger Windows text and small screens** ([issue #1](https://github.com/SevynTech/FamilyCut/issues/1)). With

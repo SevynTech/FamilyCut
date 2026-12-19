@@ -83,6 +83,10 @@ The two programs look and work the same, use the same Plex libraries, and show e
 list shows whether it has a FamilyCut Edition, a ProfMute Edition, or both. If you only want the language cleaned,
 ProfMute on its own is all you need.
 
+ProfMute can also look for talk about sex by itself, while it cleans the language: its **FamilyCut check** reads what
+was heard in the movie, with the same questions as FamilyCut's scan. What it makes then is called a FamilyCut Edition
+too. It does not look at the pictures and cuts nothing.
+
 **When there is nothing to cut.** You may scan a movie, find no scene you want to cut, and still want the swearing
 gone. Leave the scenes in, clean the language, and press Make as usual: it is still a **FamilyCut Edition**, named
 and placed like any other. With nothing cut, the only change is the language, so ProfMute writes it with the picture
@@ -202,6 +206,11 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
    again, and it joins the end of the queue. The messages below the list show what each job is doing (drag the
    divider to give them more room).
    [Notifications](#notifications) can tell your phone when each scan is done or the queue is finished.
+
+   **Scan the dialogue only** is for a movie you know has no scenes to cut, but that may have talk about sex or sexual
+   orientation: the AI reads the subtitles and does not look at the pictures, so it takes minutes. Its status says
+   "(dialogue only)" until you scan the whole movie. It needs English subtitles; if a movie has none, use ProfMute's
+   **FamilyCut check**, which listens to the movie instead.
 3. **Review**: double-click a scanned movie. For each flag choose **Cut the scene**, **Replace a word**, **Mute a
    word** or **Leave it in**. Adjust where a cut starts and ends (it snaps to shot changes, where cuts look
    cleanest), choose how long the sound fades (or None, for no fade), and preview the cut. When flags overlap, a
