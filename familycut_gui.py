@@ -160,7 +160,7 @@ class Review(tk.Tk):
     def build(self):
         left = ttk.Frame(self, padding=(10, 10, 0, 10))
         left.pack(side="left", fill="y")
-        ttk.Label(left, text="Flagged scenes", style="Head.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(left, text="Flagged lines" if self.data.get("dialogue_only") else "Flagged scenes", style="Head.TLabel").pack(anchor="w", pady=(0, 6))
         self.tree = ttk.Treeview(left, columns=("time", "what", "choice"), show="headings", height=8,
                                  selectmode="extended")  # Ctrl/Shift-click: several cuts on the seek bar
         for col, text, w in (("time", "Time", 70), ("what", "What", 200), ("choice", "Your choice", 80)):
@@ -669,7 +669,8 @@ class Review(tk.Tk):
 
     def update_progress(self):
         done = sum(1 for f in self.flags if self.data["decisions"].get(str(f["id"]), {}).get("action"))
-        self.progress.configure(text=f"{done} of {len(self.flags)} decided")
+        self.progress.configure(text=f"{done} of {len(self.flags)} decided" + (
+            "\nOnly the dialogue was scanned:\nthe pictures were not checked." if self.data.get("dialogue_only") else ""))
 
     def selected(self):
         """The flag being worked on: the one last clicked among those picked (Ctrl/Shift-click picks several, so

@@ -117,6 +117,8 @@ def status_of(results):
         words = "Reviewed"
     if data.get("language") and not made:
         words += ", language checked"
+    if data.get("dialogue_only"):               # (at the end: the Show box goes by how the status starts)
+        words += " (dialogue only)"
     return {"status": words, "flags": str(len(flags)), "chosen": f"{chosen} of {len(flags)}" if flags else ""}
 
 
@@ -186,6 +188,8 @@ class Home(tk.Tk):
         acts = fs.Flow(right, row_gap=6)                  # (rows that wrap when the panel is narrower than they are)
         acts.pack(anchor="w", fill="x", pady=(8, 0))
         self.scan_btn = acts.add(ttk.Button(acts, text="Scan", style="Big.TButton", command=self.queue_scans), 0)
+        self.talk_btn = acts.add(ttk.Button(acts, text="Scan the dialogue only",
+                                            command=lambda: self.queue_scans(dialogue=True)))
         self.review_btn = acts.add(ttk.Button(acts, text="Review...", command=self.review))
         self.lang_btn = acts.add(ttk.Button(acts, text="Clean the language...", command=self.clean_language))
         row2 = fs.Flow(right, row_gap=6)
@@ -281,6 +285,8 @@ class Home(tk.Tk):
 
     GUIDE = (("Scan", "The AI looks at the movie and reads its subtitles: 30-60 minutes for a two-hour movie, on "
                       "the graphics card."),
+             ("Scan the dialogue only", "For a movie you know has no scenes to cut: the AI only reads the subtitles, "
+                                        "in a few minutes. The pictures are not checked."),
              ("Review", "Decide what happens to each flagged scene, pick any words to say instead, and add cuts or "
                         "word changes of your own."),
              ("Clean the language", "ProfMute takes one movie or many: pick several (Ctrl+A picks every movie "
@@ -418,7 +424,7 @@ class Home(tk.Tk):
             self.picked.configure(text=f"{len(items)} picked")
         one = len(items) == 1 and self.view.rows.get(items[0], {}).get("kind") in ("movie", "episode", "file")
         self.review_btn.state(["!disabled"] if one else ["disabled"])
-        for b in (self.scan_btn, self.make_btn, self.forget_btn, self.plan_btn):
+        for b in (self.scan_btn, self.talk_btn, self.make_btn, self.forget_btn, self.plan_btn):
             b.state(["!disabled"] if items else ["disabled"])
         self.plan_btn.configure(text="Not planned" if items and self.all_planned() else "Mark as planned")
         self.lang_btn.state(["!disabled"] if items and not self.language else ["disabled"])
@@ -594,30 +600,45 @@ class Home(tk.Tk):
             self.clean_language([(None, m) for m in movies])
 
     # ------------------------------------------------------------------ the queue
-    def add_job(self, kind, movie, force=False):
-        if any(j["movie"] == movie and j["kind"] == kind and j["state"] in ("waiting", "running") for j in self.jobs):
-            return
-        job = {"id": str(self.next_id), "kind": kind, "movie": Path(movie), "force": force, "state": "waiting"}
+    def add_job(self, kind, movie, force=False, dialogue=False):
+        """dialogue: a scan of the dialogue only. (A whole scan reads the dialogue too, so it takes the place of one
+        still waiting, and none is added beside it.)"""
+        for j in self.jobs:
+            if j["movie"] == movie and j["kind"] == kind and j["state"] in ("waiting", "running"):
+                if not j["dialogue"] or dialogue:
+                    return
+                if j["state"] == "waiting":
+                    j["dialogue"] = False
+                    self.qtree.set(j["id"], "what", self.job_name(j))
+                    return
+        job = {"id": str(self.next_id), "kind": kind, "movie": Path(movie), "force": force, "state": "waiting",
+               "dialogue": dialogue}
         self.next_id += 1
         self.jobs.append(job)
-        what = ("Scan  " if kind == "scan" else "Make  ") + Path(movie).stem
+        what = self.job_name(job)
         self.qtree.insert("", "end", iid=job["id"], values=(what, "Waiting"))
         if self.language and not self.language.get("told"):
             self.language["told"] = True
             self.log("The queue waits until ProfMute is closed (both use the graphics card).")
 
-    def queue_scans(self):
+    @staticmethod
+    def job_name(job):
+        return ("Dialogue  " if job["dialogue"] else "Scan  " if job["kind"] == "scan" else "Make  ") + job["movie"].stem
+
+    def queue_scans(self, dialogue=False):
         picked = self.selected_movies()
         if not picked:
             return messagebox.showinfo("FamilyCut", "No movie file was found in what you picked.", parent=self)
         again = [m for _, m in picked if fc.results_path(m).exists()]
         if again and not messagebox.askyesno("FamilyCut", (f"{again[0].name} has" if len(again) == 1 else
-                                             f"{len(again)} of these have") + " been scanned already.\n\nScan again? "
-                                             "Your choices for scenes that are still flagged are kept; the answers the "
-                                             "AI already gave are reused, so it is quicker.", parent=self):
+                                             f"{len(again)} of these have") + " been scanned already.\n\n" + (
+                                             "Read the dialogue again? The scenes found before and your choices are kept."
+                                             if dialogue else
+                                             "Scan again? Your choices for scenes that are still flagged are kept; the "
+                                             "answers the AI already gave are reused, so it is quicker."), parent=self):
             picked = [(i, m) for i, m in picked if m not in again]
         for _, m in picked:
-            self.add_job("scan", m)
+            self.add_job("scan", m, dialogue=dialogue)
 
     def queue_makes(self):
         picked = self.selected_movies()
@@ -757,7 +778,8 @@ class Home(tk.Tk):
         self.job = job
         self.qtree.set(job["id"], "state", "Running")
         if job["kind"] == "scan":
-            cmd = [str(CONSOLE_PY), "-u", str(fc.HERE / "familycut_scan.py"), "--gui", str(job["movie"])]
+            cmd = [str(CONSOLE_PY), "-u", str(fc.HERE / "familycut_scan.py"), "--gui"] + (
+                ["--dialogue-only"] if job["dialogue"] else []) + [str(job["movie"])]
         else:
             cmd = [str(CONSOLE_PY), "-u", str(fc.HERE / "familycut_cut.py"), str(results)] + (["--force"] if job["force"] else [])
         env = dict(os.environ, PYTHONIOENCODING="utf-8")
@@ -778,10 +800,11 @@ class Home(tk.Tk):
             self.lines.put(("done", proc.wait()))
         threading.Thread(target=read, daemon=True).start()
         self.bar.configure(value=0)
-        self.job_note.configure(text=("Scanning " if job["kind"] == "scan" else "Making ") + job["movie"].stem + "...")
+        self.job_note.configure(text=("Scanning the dialogue of " if job["dialogue"] else "Scanning "
+                                       if job["kind"] == "scan" else "Making ") + job["movie"].stem + "...")
         if self.text.index("end-1c") != "1.0":
             self.log("")
-        self.log(f"===== {'Scan' if job['kind'] == 'scan' else 'Make'}: {job['movie'].stem} =====")
+        self.log(f"===== {'Scan the dialogue' if job['dialogue'] else job['kind'].capitalize()}: {job['movie'].stem} =====")
         return True
 
     def job_line(self, line):

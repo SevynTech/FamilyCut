@@ -7,6 +7,7 @@ A movie's results live in one JSON file, <name>.familycut.json:
               "frames": [{"t", "file", "why", "note"}] (visual), "cue", "text" (dialogue),
               "shots": [times of shot changes near it], "cut": [start, end] (the suggested cut),
               "own": true (a flag you added in the review screen: id "u...", reasons [OWN]; kept when scanned again)}],
+   "dialogue_only": true (only the subtitles were read, the pictures not looked at),
    "decisions": {"<id>": {"action": "cut" | "replace" | "mute" | "leave", "cut": [start, end],
                           "words": [first, last] (word numbers in the line), "say": "spouse"}}}
 Nothing here changes the movie; cutting comes later.
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import dialogue
 import logins
 
 __version__ = "1.0.2"
@@ -562,7 +564,7 @@ FLAG_OPTIONS = {"kiss_mixed": True,          # any kiss between a man and a woma
 
 # How a flag's reason is shown. The scan's own short names stay in the results files and in the AI's instructions
 # (so saved scans stay valid); the user sees these words instead.
-REASON_WORDS = {"same-sex": "same-sex relationship", "gay talk": "sexual orientation", "sexual talk": "sexual talk"}
+REASON_WORDS = dialogue.KIND_WORDS
 COUPLE_WORDS = {"(man+woman)": "(a man and a woman)", "(man+man)": "(two men)", "(woman+woman)": "(two women)"}
 
 

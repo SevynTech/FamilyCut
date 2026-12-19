@@ -12,14 +12,16 @@ the graphics card) looks and reads, and every flag is only a suggestion for the 
   5. The subtitle timing (measured on the dialogue channel), shot changes around each flag, and the suggested cuts.
 
 Every step keeps what it has done in the movie's folder in work\\, so a stopped scan goes on where it stopped.
-Command line:  uv run python familycut_scan.py "<movie file>" [more movies...]
+Command line:  uv run python familycut_scan.py [--dialogue-only] "<movie file>" [more movies...]
+--dialogue-only: steps 0, 4 and 5 without the pictures (minutes instead of an hour), for a movie you know has no
+scenes to cut. What an earlier scan saw in the pictures is kept.
 """
 import base64
-import hashlib
 import json
 import os
 import re
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -29,6 +31,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import dialogue as dlg
 import downloads
 import familycut as fc
 import familycut_plex as fp
@@ -37,8 +40,8 @@ STEP = 3.0                  # seconds between pictures
 FRAME_W = fc.FRAME_W        # picture width (the AI and the review screen's thumbnails)
 VISUAL_GAP = 10.0           # flagged pictures closer than this are one scene
 PARALLEL = 2                # questions in flight; llama.cpp batches them on the graphics card
-CHUNK, OVERLAP = 40, 6      # subtitle lines per question, and how many repeat from the previous chunk
 KEEP_FRAMES = 90.0          # after the scan, pictures this far from a flag are deleted (seconds)
+LINE_PICTURES = 9.0         # a dialogue-only scan takes the review screen's pictures this far around a line (seconds)
 LONG_KISS = 12.0            # seconds: a kiss this long counts as passionate, whoever kisses (most: 3-8 s)
 
 # The AI is llama.cpp and Gemma, the same files ProfMute uses for its clean words, so one download serves both. Which
@@ -96,52 +99,7 @@ CLOSER_LOOK = (
 CLOSER_QUESTION = CLOSER_LOOK.format(step=STEP)
 
 
-def question_id(question):
-    """Kept answers carry the question they answer, so a better question is asked again on the next scan."""
-    return hashlib.sha1(question.encode("utf-8")).hexdigest()[:8]
-
-
-OLD_QUESTIONS = {"first-look.jsonl": question_id(FIRST_LOOK)}    # answers kept before 1.0 carried no question id
-
-SAME_SEX = ("a same-sex couple: a man talking about his own husband or boyfriend, a woman about her own wife or "
-            "girlfriend, or anyone talking about two men or two women as a couple (e.g. 'his husband', 'her "
-            "girlfriend'). A woman's boyfriend or husband, or a man's girlfriend or wife, is NOT same-sex. Work out "
-            "who is speaking and who is being talked to from the speaker names, the cast list and the surrounding "
-            "lines; if the couple could be a man and a woman, do not flag it")
-ORIENTATION = ("talk about being gay, lesbian, bisexual or homosexual: someone saying that they or another person is "
-            "gay, lesbian or bisexual or attracted to their own sex (e.g. 'you're gay', 'I think I'm bisexual', 'he "
-            "likes men'), coming out, gay rights or pride, or a slur for gay people. 'Gay' meaning happy or bright "
-            "is NOT this")
-SEXUAL_TALK = ("sexual talk, whoever it is about (a man and a woman, two men or two women): a line that describes sex "
-               "or sexual acts; says or hints that people have sex, had sex or want to, in plain words, slang or a polite "
-               "phrase (e.g. 'I slept with her', 'screwing her', 'banging', 'hooked up', 'got laid', 'a good shag', 'in "
-               "bed with', 'he fucked me', 'spent the night together'); talks about sexual body parts in a sexual way, "
-               "sexual desire or arousal ('horny'), virginity, strippers, private dances or prostitution; asks for, "
-               "offers or boasts about sex; or makes a sexual joke or innuendo. Love, dating, marriage and kissing are "
-               "NOT this, and neither is swearing that is not about sex ('fuck off', 'screw this up', 'what the hell')")
-# the dialogue categories: all are always looked for, and the user's choices (familycut.FLAG_OPTIONS) decide which
-# are flagged. The short names are the AI's and the results files' (the user sees familycut.REASON_WORDS instead).
-DIALOGUE_KINDS = {"same-sex": SAME_SEX, "gay talk": ORIENTATION, "sexual talk": SEXUAL_TALK}
-DIALOGUE_OPTION = {"same-sex": "orientation_talk", "gay talk": "orientation_talk", "sexual talk": "sexual_talk"}
-
-
-def dialogue_prompt(cast):
-    who = ""
-    if cast:
-        who = ("The characters (name - sex). Use this to work out whether a couple is a man and a woman or two people "
-               "of the same sex; subtitles sometimes start with the speaker's name in capitals (e.g. SERSI:):\n"
-               + "\n".join(f"- {c}" for c in cast) + "\n")
-    return ("You help a parent review a movie before their children watch it. You get numbered subtitle lines. "
-            "Point out every line that belongs to one of these categories:\n"
-            + "".join(f"- {k}: {v}\n" for k, v in DIALOGUE_KINDS.items()) + who +
-            "Nothing outside these categories is flagged. Only flag what the lines themselves show; do not invent. "
-            "Sound descriptions in brackets or parentheses count too.\n"
-            'Answer with JSON only: {"flags": [{"line": <number>, "category": "same-sex", "gay talk" or "sexual talk", '
-            '"reason": "<a few words>"}]}. If nothing fits, answer {"flags": []}.')
-
-
-DIALOGUE_ID = question_id(dialogue_prompt([]) + " checks 5")     # kept in dialogue.json: changed categories are read again
-
+OLD_QUESTIONS = {"first-look.jsonl": dlg.question_id(FIRST_LOOK)}    # answers kept before 1.0 carried no question id
 
 def first_flagged(a):
     """A first-look answer worth a closer look."""
@@ -368,48 +326,15 @@ def embedded_subtitles(movie, target):
     return target if r.returncode == 0 and target.exists() and target.stat().st_size else None
 
 
-def plex_cast(movie, say):
-    """The movie's characters from Plex: ["Character (played by Actor)"], or [] without a Plex server or a match."""
-    plex = fc.load_plex()
-    if not plex:
-        return []
-    try:
-        found = fp.find_section(Path(movie).parent, fp.sections(plex["url"], plex["token"], "FamilyCut"))
-        if not found:
-            return []
-        section, folder = found
-        m = re.match(r"(.+?)\s*\((\d{4})\)", Path(movie).parent.name)
-        title = m.group(1) if m else Path(movie).stem
-        import xml.etree.ElementTree as ET
-        root = ET.fromstring(fp._get(plex["url"], plex["token"], f"/library/sections/{section['key']}/all",
-                                     {"title": title}, "FamilyCut"))
-        item = None
-        for v in root.iter("Video"):
-            files = [p.get("file") or "" for p in v.iter("Part")]
-            if any(f.replace("\\", "/").rsplit("/", 1)[0].casefold() == folder.replace("\\", "/").casefold()
-                   for f in files):
-                item = v
-                break
-        if item is None:
-            return []
-        meta = ET.fromstring(fp._get(plex["url"], plex["token"], f"/library/metadata/{item.get('ratingKey')}",
-                                     None, "FamilyCut"))
-        cast = [f"{r.get('role')} (played by {r.get('tag')})" for r in meta.iter("Role") if r.get("role")]
-        say(f"  Plex knows {len(cast)} character(s) in this movie.")
-        return cast[:40]
-    except Exception as e:
-        say(f"  The cast could not be read from Plex ({str(e)[:120]}); the dialogue is read without it.")
-        return []
-
-
 # ---------------------------------------------------------------- the scan
 
 class Scan:
     """One movie's scan. say(text, progress=None) gets every message; progress is 0..1 within the current step.
-    stop: a threading.Event; set it to stop at the next safe point (Stopped is raised; the work so far is kept)."""
+    stop: a threading.Event; set it to stop at the next safe point (Stopped is raised; the work so far is kept).
+    dialogue_only: the subtitles are read, the pictures are not looked at."""
 
-    def __init__(self, movie, say=None, stop=None):
-        self.movie = Path(movie)
+    def __init__(self, movie, say=None, stop=None, dialogue_only=False):
+        self.movie, self.dialogue_only = Path(movie), dialogue_only
         self.say = say or (lambda text, progress=None: print(text, flush=True))
         self.stop = stop or threading.Event()
         self.dir = fc.movie_dir(self.movie)
@@ -421,34 +346,41 @@ class Scan:
 
     def run(self):
         t0 = time.time()
+        new = not self.dir.exists()
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / fc.SCAN_OF).write_text(str(self.movie.absolute()), encoding="utf-8")
         info = probe(self.movie)
         if not info["duration"]:
             raise RuntimeError(f"{self.movie.name} could not be read as a movie.")
-        self.say(f"Scanning {self.movie.name} ({fc.stamp(info['duration'])}"
+        self.say(f"Scanning {'the dialogue of ' if self.dialogue_only else ''}{self.movie.name} ({fc.stamp(info['duration'])}"
                  + (", HDR" if info["hdr"] else "") + ")")
         srt = find_subtitles(self.movie)
         if srt and fc.load_settings().get("subsync", True):
             self.sync_subtitles(srt)
         srt = srt or embedded_subtitles(self.movie, self.dir / fc.SCANNED_SRT)
         self.srt_bytes = srt.read_bytes() if srt else None     # the file as read: kept with the results
+        cues = fc.read_srt(srt) if srt else []
+        if self.dialogue_only and not cues:
+            if new:                                 # nothing was done: the movie stays "Not scanned"
+                shutil.rmtree(self.dir, ignore_errors=True)
+            raise RuntimeError("No English subtitles were found, so there is no dialogue to read. Put an .srt file next "
+                               "to the movie and scan again, or use ProfMute's FamilyCut check: it listens to the "
+                               "movie and needs no subtitles.")
         self.say(f"  Subtitles: {srt.name}" if srt else
                  "  No English subtitles found: only the pictures are checked, not the dialogue. (Put an .srt file "
                  "next to the movie and scan again to check the dialogue too.)")
-        self.take_pictures(info)
+        if not self.dialogue_only:
+            self.take_pictures(info)
         timing = {}
-        cues = fc.read_srt(srt) if srt else []
         timer = None
         if cues:                                    # the CPU measures the subtitle timing while the AI looks
             def measure():
                 timing.update(fc.subtitle_timing(self.movie, cues, say=lambda *_: None))
             timer = threading.Thread(target=measure, daemon=True)
             timer.start()
-        cast = plex_cast(self.movie, self.say) if cues else []
+        cast = dlg.plex_cast(self.movie, fc.load_plex(), fp, "FamilyCut", self.say) if cues else []
         with Gemma(self.say, self.stop) as gemma:
-            first = self.first_look(gemma)
-            closer = self.closer_look(gemma, first)
+            closer = [] if self.dialogue_only else self.closer_look(gemma, self.first_look(gemma))
             dialogue = self.read_dialogue(gemma, cues, cast) if cues else {"flags": [], "dropped": []}
         if timer:
             self.say("Measuring the subtitle timing...")
@@ -540,7 +472,7 @@ class Scan:
         p = self.dir / name
         if not p.exists():
             return {}
-        q, out = question_id(question), {}
+        q, out = dlg.question_id(question), {}
         for line in p.read_text(encoding="utf-8").splitlines():
             try:
                 r = json.loads(line)
@@ -566,7 +498,7 @@ class Scan:
                 frame, t, jpgs = item
                 a = gemma.look(jpgs, question, 160)
                 with lock:
-                    r = {"frame": frame, "t": t, "q": question_id(question), **a}
+                    r = {"frame": frame, "t": t, "q": dlg.question_id(question), **a}
                     if "error" not in a:
                         done[frame] = r
                     log.write(json.dumps(r) + "\n")
@@ -608,121 +540,34 @@ class Scan:
     # 4. the dialogue
     def read_dialogue(self, gemma, cues, cast):
         keep = self.dir / "dialogue.json"
+        text = dlg.question_id("\n".join(c[2] for c in cues))
         if keep.exists():
             kept = json.loads(keep.read_text(encoding="utf-8"))
-            if kept.get("q") == DIALOGUE_ID:
+            # the same subtitles as then (answers kept before 1.0.3 do not say: their flagged lines are compared)
+            same = kept.get("lines", text) == text and all(
+                f["cue"] < len(cues) and cues[f["cue"]][2] == f["text"] for f in kept.get("flags") or [])
+            if kept.get("q") == dlg.DIALOGUE_ID and same:
+                for f in kept["flags"]:                  # (SubSync may have moved them since)
+                    f["start"], f["end"] = cues[f["cue"]][:2]
                 return kept
         if cast:
-            cast = self.cast_sexes(gemma, cast)
-        system = dialogue_prompt(cast)
-        self.say(f"The AI reads the {len(cues)} subtitle lines...")
-        flags = {}
-        starts = list(range(0, max(1, len(cues) - OVERLAP), CHUNK - OVERLAP))
-        for n, s in enumerate(starts, 1):
-            self.check_stop()
-            part = cues[s:s + CHUNK]
-            user = "\n".join(f"{s + i + 1}. [{fc.stamp(c[0])}] {c[2]}" for i, c in enumerate(part))
-            for f in gemma.ask(user, 2000, system).get("flags") or []:
-                try:
-                    idx = int(f.get("line")) - 1
-                except (TypeError, ValueError, AttributeError):
-                    continue
-                kind = str(f.get("category", "")).strip().lower()
-                if s <= idx < s + len(part) and kind in DIALOGUE_KINDS:
-                    flags.setdefault(idx, (kind, str(f.get("reason", "")).strip()))
-            self.say(f"  dialogue: {n} of {len(starts)} parts, {len(flags)} line(s) so far", progress=n / len(starts))
-        dropped, kept = [], {}
-        for idx in sorted(flags):
-            self.check_stop()
-            kind = flags[idx][0]
-            check = {"same-sex": self.check_same_sex, "gay talk": self.check_orientation,
-                     "sexual talk": self.check_sexual_talk}[kind]
-            ok, why = check(gemma, cues, idx, cast)
-            if not ok and kind == "same-sex" and why.endswith("unclear"):    # maybe still about sexual orientation
-                ok2, why2 = self.check_orientation(gemma, cues, idx, cast)
-                if ok2:
-                    ok, why, kind = ok2, why2, "gay talk"
-            if ok:
-                kept[idx] = (kind, why)
-            else:
-                dropped.append(f"{fc.stamp(cues[idx][0])}  {cues[idx][2]}  ({why})")
-        result = {"q": DIALOGUE_ID, "cast": cast, "dropped": dropped,
-                  "flags": [{"cue": i, "start": cues[i][0], "end": cues[i][1], "text": cues[i][2],
-                             "why": {kept[i][0]: kept[i][1]}} for i in sorted(kept)]}
+            cast = dlg.cast_sexes(gemma.ask, cast)
+        result = dlg.read_lines(gemma.ask, cues, cast, self.say, self.check_stop, "subtitle lines")
+        result["lines"] = text
         keep.write_text(json.dumps(result, indent=1), encoding="utf-8")
-        self.say(f"  {len(kept)} line(s) flagged" + (f"; {len(dropped)} more dropped by the double-check" if dropped
-                                                      else ""))
         return result
-
-    def cast_sexes(self, gemma, cast):
-        """["Character (played by Actor)"] -> ["Character - man/woman/boy/girl"] (Gemma knows most actors)."""
-        a = gemma.ask("For each movie character below, say whether the character is a man, woman, boy or girl, "
-                      "using what you know about the actor and the name. Answer with JSON only: "
-                      '{"cast": [{"character": "<name>", "sex": "man|woman|boy|girl|unknown"}]}\n'
-                      + "\n".join(cast), 1500)
-        out = [f"{c.get('character')} - {c.get('sex')}" for c in a.get("cast") or []
-               if isinstance(c, dict) and c.get("character") and c.get("sex") in ("man", "woman", "boy", "girl")]
-        return out or cast
-
-    def check_same_sex(self, gemma, cues, idx, cast):
-        """Second look at a same-sex line: name the person and the partner and each one's sex, from 15 lines either
-        side. -> (keep, explanation)."""
-        lo, hi = max(0, idx - 15), min(len(cues), idx + 16)
-        lines = "\n".join(f"{'>>' if i == idx else '  '} [{fc.stamp(cues[i][0])}] {cues[i][2]}" for i in range(lo, hi))
-        system = ("You check one movie subtitle line, marked >>, that may mention a same-sex couple. "
-                  + ("The characters (name - sex):\n" + "\n".join(f"- {c}" for c in cast) + "\n" if cast else "")
-                  + "Work it out step by step from the speaker names, the cast list and the lines around it: who speaks "
-                    "the marked line, who they are talking to, and which two people form the couple being mentioned "
-                    "(e.g. 'your ex-boyfriend' = the person spoken to and their ex-boyfriend). Answer with JSON only: "
-                    '{"speaker": "<name or unknown>", "listener": "<name or unknown>", "person": "<name or '
-                    'description>", "person_sex": "man|woman|unclear", "partner": "<name or description>", '
-                    '"partner_sex": "man|woman|unclear"}')
-        a = gemma.ask(lines, 300, system)
-        ps, qs = a.get("person_sex"), a.get("partner_sex")
-        why = f"{a.get('person', '?')} ({ps}) + {a.get('partner', '?')} ({qs})"
-        if ps in ("man", "woman") and qs in ("man", "woman"):
-            return ps == qs, why
-        return False, why + ", unclear"
-
-    def check_orientation(self, gemma, cues, idx, cast):
-        """Second look at a line that may be about sexual orientation: is it really, from 10 lines either side?
-        -> (keep, explanation)."""
-        lo, hi = max(0, idx - 10), min(len(cues), idx + 11)
-        lines = "\n".join(f"{'>>' if i == idx else '  '} [{fc.stamp(cues[i][0])}] {cues[i][2]}" for i in range(lo, hi))
-        system = ("You check one movie subtitle line, marked >>, for a parent. Does the marked line itself talk about "
-                  "being gay, lesbian, bisexual or homosexual - someone saying they or another person is, or is "
-                  "attracted to their own sex, coming out, gay rights or pride, or a slur for gay people? 'Gay' "
-                  "meaning happy or bright does not count, nor does a man and a woman as a couple (her boyfriend, his "
-                  "wife), nor a line that only follows such talk "
-                  "without saying it. Answer with JSON only: {\"gay_talk\": true/false, \"about\": \"<who or "
-                  "what, a few words>\"}")
-        a = gemma.ask(lines, 200, system)
-        return a.get("gay_talk") is True, f"about {a.get('about') or '?'}"
-
-    def check_sexual_talk(self, gemma, cues, idx, cast):
-        """Second look at a line that may be sexual talk, from 10 lines either side. It only drops a line whose words
-        clearly mean something else ("screw this up", "a bang-up job"): a parent would rather see one flag too many
-        than miss one. -> (keep, explanation)."""
-        lo, hi = max(0, idx - 10), min(len(cues), idx + 11)
-        lines = "\n".join(f"{'>>' if i == idx else '  '} [{fc.stamp(cues[i][0])}] {cues[i][2]}" for i in range(lo, hi))
-        system = ("You check one movie subtitle line, marked >>, for a parent who wants to know about any talk of sex. "
-                  "Could the marked line be about sex, whoever it is about? It is when it describes sex or sexual acts; "
-                  "says or hints that people have sex, had sex or want to, in plain words, slang or a polite phrase "
-                  "('slept with her', 'screwing her', 'hooked up', 'got laid', 'shag', 'in bed with'); talks about "
-                  "sexual body parts in a sexual way, desire or arousal, virginity, strippers, private dances or "
-                  "prostitution; asks for, offers or boasts about sex; or is a sexual joke or innuendo, including a "
-                  "line that carries on such an exchange from the lines around it. When in doubt, it is. It is not "
-                  "only when the words clearly mean something else: swearing that is not about sex ('fuck off', "
-                  "'screw this up'), 'bang' or 'laid' in another sense ('a bang-up job', 'laid waste'), 'sleep' meaning "
-                  "rest, or love, dating, marriage or a kiss without sex. Answer with JSON only: "
-                  "{\"sexual\": true/false, \"about\": \"<who or what, a few words>\"}")
-        a = gemma.ask(lines, 200, system)
-        return a.get("sexual") is True, f"about {a.get('about') or '?'}"
 
     # 5. the results
     def write_results(self, info, srt, timing, closer, dialogue, cast):
         self.say("Finding the shot changes around each flag...")
         options = fc.load_flag_options()
+        out = fc.results_path(self.movie)
+        old = fc.load(out) if out.exists() else None
+        # the pictures were looked at before and not now: what was found in them then still holds
+        seen = old if self.dialogue_only and old and not old.get("dialogue_only") else None
+        if seen:
+            options = {**options, **{k: v for k, v in (seen.get("flag_options") or {}).items()
+                                     if k not in dlg.DIALOGUE_OPTION.values()}}
         hits = [r for r in closer if flag_reasons(r, options)]
         groups, cur = [], []
         for r in hits:
@@ -736,8 +581,10 @@ class Scan:
                   "reasons": sorted({w for r in g for w in flag_reasons(r, options)}),
                   "frames": [{"t": r["t"], "file": r["frame"], "why": flag_reasons(r, options),
                               "note": r.get("note", "")} for r in g]} for g in groups]
+        if seen:
+            flags = [f for f in seen["flags"] if f["kind"] == "visual" and not f.get("own")]
         for f in dialogue["flags"]:
-            why = {k: v for k, v in f["why"].items() if options.get(DIALOGUE_OPTION.get(k, ""), True)}
+            why = {k: v for k, v in f["why"].items() if options.get(dlg.DIALOGUE_OPTION.get(k, ""), True)}
             if why:
                 flags.append({"kind": "dialogue", "start": fc.movie_time(f["start"], timing),
                               "end": fc.movie_time(f["end"], timing), "cue": f["cue"], "text": f["text"],
@@ -745,13 +592,14 @@ class Scan:
         flags.sort(key=lambda f: f["start"])
         for n, f in enumerate(flags, 1):
             self.check_stop()
+            if "shots" in f:                        # (a scene kept from an earlier scan)
+                continue
             f["id"] = fc.flag_id(f)
             f["shots"] = fc.shot_changes(self.movie, f["start"] - fc.SHOT_REACH, f["end"] + fc.SHOT_REACH)
             f["cut"] = fc.suggest_cut(f, STEP)
             self.say(f"  {n} of {len(flags)}: {f['kind']} {fc.stamp(f['start'])}  "
                  f"{', '.join(fc.reason_text(r) for r in f['reasons'])}",
                      progress=n / len(flags))
-        out = fc.results_path(self.movie)
         # (absolute, not resolve: resolve turns a mapped drive like Z:\ into \\server\share, and the Plex libraries
         # in the settings would no longer contain the movie)
         data = {"movie": str(self.movie.absolute()), "srt": str(srt.absolute()) if srt else None,
@@ -759,15 +607,28 @@ class Scan:
                 "video": info, "srt_timing": timing or None, "flag_options": options, "cast": dialogue.get("cast") or cast,
                 "dialogue_dropped": dialogue.get("dropped") or [], "scanned": time.strftime("%Y-%m-%d %H:%M"),
                 "flags": flags, "decisions": {}}
-        if out.exists():
-            keep_decisions(fc.load(out), data, self.say)
+        if self.dialogue_only and not seen:
+            data["dialogue_only"] = True
+        if old:
+            keep_decisions(old, data, self.say)
         own = self.dir / fc.SCANNED_SRT                 # the flags point at the lines of this copy (fc.scanned_srt)
         if srt and self.srt_bytes is not None and srt.absolute() != own.absolute():
             own.write_bytes(self.srt_bytes)
         fc.save(out, data)
-        self.prune_frames(flags)
+        if self.dialogue_only:          # the review screen's pictures around each line (nothing is deleted: a scan
+            self.line_pictures(flags, info)      # of the pictures stopped partway still needs the ones it has)
+        else:
+            self.prune_frames(flags)
         self.say(f"{len(flags)} flag(s) to review.")
         return out
+
+    def line_pictures(self, flags, info):
+        lines = [f for f in flags if f["kind"] == "dialogue"]
+        for n, f in enumerate(lines, 1):
+            self.check_stop()
+            self.say(f"  pictures to show with the lines: {n} of {len(lines)}", progress=n / len(lines))
+            fc.grab_frames(self.movie, self.frames, STEP, f["cut"][0] - LINE_PICTURES, f["cut"][1] + LINE_PICTURES,
+                           info["hdr"])
 
     def prune_frames(self, flags):
         """Keep only the pictures near a flag (the review screen's thumbnails); the rest are not needed again."""
@@ -781,7 +642,7 @@ class Scan:
 def keep_decisions(old, data, say):
     """A movie scanned again keeps the choices already made: a scene by its start, a line by its number. The flags you
     added yourself are kept as they are, with their choices."""
-    key = lambda f: ("dialogue", f.get("cue")) if f["kind"] == "dialogue" else ("visual", round(f["start"], 1))
+    key = lambda f: ("dialogue", f.get("cue"), f.get("text")) if f["kind"] == "dialogue" else ("visual", round(f["start"], 1))
     mine = [f for f in old.get("flags", []) if f.get("own")]
     for f in mine:
         data["flags"].append(f)
@@ -816,7 +677,8 @@ def keep_decisions(old, data, say):
 def main():
     args = sys.argv[1:]
     gui = "--gui" in args                     # for the start screen: progress as "@0.42|what it is doing"
-    movies = [Path(a) for a in args if a != "--gui"]
+    dialogue_only = "--dialogue-only" in args
+    movies = [Path(a) for a in args if a not in ("--gui", "--dialogue-only")]
     if not movies:
         sys.exit(__doc__)
 
@@ -825,7 +687,7 @@ def main():
     failed = 0
     for m in movies:
         try:
-            print(Scan(m, say).run(), flush=True)
+            print(Scan(m, say, dialogue_only=dialogue_only).run(), flush=True)
         except (RuntimeError, OSError) as e:
             print(f"{m.name}: {e}", flush=True)
             failed += 1
