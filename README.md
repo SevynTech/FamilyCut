@@ -202,7 +202,7 @@ Windows may show "Windows protected your PC" because the file is not signed. Cho
    minutes for a two-hour movie (longer when much of it needs a closer look). Tick "Shut down the PC when the
    queue is done" to scan overnight (Windows gives two minutes' notice; `shutdown -a` stops it). To scan a whole
    library, set **Show** to "Not scanned", press Ctrl+A and Scan. In TV shows, picking a show or a season picks
-   all its episodes. The queue takes more at any time: pick another movie while it runs and press Scan (or Make)
+   all its episodes (with **Show** set, only those listed). The queue takes more at any time: pick another movie while it runs and press Scan (or Make)
    again, and it joins the end of the queue. The messages below the list show what each job is doing (drag the
    divider to give them more room).
    [Notifications](#notifications) can tell your phone when each scan is done or the queue is finished.

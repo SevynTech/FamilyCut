@@ -7,6 +7,7 @@
   only)", so it never looks as if its pictures were checked. Scenes and choices from an earlier scan are kept, and a
   whole scan later on keeps the choices made here. It needs English subtitles; without them, ProfMute's new FamilyCut
   check can go by what it hears, but misses far more that way.
+- **The Show filter works for TV shows too.** It was greyed out there. Now it lists only the shows and seasons with an episode that fits, with only those episodes in them, and picking a show or a season picks only those (the first time, it takes a moment to read every episode).
 - A part of the dialogue the AI gave no usable answer about was passed over without a word. Now it is asked again in
   smaller pieces, and if there is still no answer the scan says so instead of finishing.
 - When a movie's subtitle file was replaced by another one, scanning again kept the lines flagged in the old file. Now
