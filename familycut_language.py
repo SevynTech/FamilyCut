@@ -206,7 +206,7 @@ def take_result(results, data, result):
 WITH_VALUE = {"--words", "--model", "--pad-before", "--pad-after", "--unresolved", "--voice-model", "--conflicts",
               "--device", "--audio-index", "--srt", "--log-dir", "--out", "--out-srt", "--from-review"}
 ALONE = {"--confirm", "--no-fade", "--all-channels", "--no-front-check", "--no-separate", "--speak", "--no-srt",
-         "--keep-review"}
+         "--keep-review", "--no-copy-unchanged"}
 IN_WORK = {"--log-dir", "--out", "--out-srt", "--from-review"}     # files ProfMute writes: only in the work folder
 
 

@@ -95,7 +95,11 @@ it, and the movie's own English subtitle tracks are left out of it, as they woul
 English subtitles (the lines shown for scenes in another language) are kept when they are text, with each swear
 replaced by a clean word so the line still makes sense ("Get the hell out" -> "Get the heck out"; see ProfMute's
 README for how the word is chosen).
-With nothing cut and the language not cleaned, there is nothing to make, and FamilyCut says so.
+**When there is nothing to change at all** (nothing cut, and the language not cleaned or with nothing to clean), Make
+still makes a FamilyCut Edition: a copy of the movie with nothing changed (minutes, nothing is encoded again), with
+the subtitles next to it. So when you watch a show from the clean library, no episode is missing. To leave such movies
+out instead, untick **Make an edition even when nothing needs changing** under the Make button (the same box is in
+ProfMute); Make then says why each one was left out.
 
 ## Another sister: SubSync
 

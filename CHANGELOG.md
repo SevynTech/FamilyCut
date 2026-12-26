@@ -8,6 +8,13 @@
   whole scan later on keeps the choices made here. It needs English subtitles; without them, ProfMute's new FamilyCut
   check can go by what it hears, but misses far more that way.
 - **The Show filter works for TV shows too.** It was greyed out there. Now it lists only the shows and seasons with an episode that fits, with only those episodes in them, and picking a show or a season picks only those (the first time, it takes a moment to read every episode).
+- **No more missing episodes in the clean library.** With nothing cut and nothing to clean in the language, Make said
+  there was nothing to make, so the episode was not there when you watched the show from the clean library. Now it is
+  copied as a FamilyCut Edition with nothing changed (minutes: nothing is encoded again), with the subtitles next to
+  it. The new box **Make an edition even when nothing needs changing** under the Make button (on by default) turns it
+  off. A movie whose language ProfMute checked and found nothing to clean in, with nothing cut, could not be made at
+  all ("ProfMute could not write the FamilyCut Edition"); now it is copied too. And Make's message about a whole show
+  lists the first few episodes and how many more, instead of running off the screen.
 - A part of the dialogue the AI gave no usable answer about was passed over without a word. Now it is asked again in
   smaller pieces, and if there is still no answer the scan says so instead of finishing.
 - When a movie's subtitle file was replaced by another one, scanning again kept the lines flagged in the old file. Now

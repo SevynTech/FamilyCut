@@ -410,19 +410,22 @@ def make(results, part=None, force=False, say=print, encoder=None, out=None):
 
 def language_only(results, data, movie, force, say, out=None):
     """Nothing is cut: the only change is the language. Still a FamilyCut Edition (named and placed as every other),
-    but written by ProfMute itself with the picture copied as it is: minutes, not a long encode. Without the language
-    cleaned there is nothing to make."""
-    if not data.get("language"):
-        sys.exit("Nothing is cut and the language has not been cleaned, so there is nothing to make: an edition would "
-                 "be the same as the movie. Choose \"Cut the scene\" for a flag, or press \"Clean the language "
-                 "(ProfMute)...\" in the review screen.")
+    but written by ProfMute itself with the picture copied as it is: minutes, not a long encode. With nothing to change
+    at all, a copy of the movie (see copy_movie), or nothing when that is turned off."""
+    why = fc.nothing_to_make(data)
+    if why:
+        sys.exit(why[0].upper() + why[1:] + ": an edition would be the same as the movie. Choose \"Cut the scene\" for a "
+                 "flag, or press \"Clean the language (ProfMute)...\" in the review screen.")
     out = Path(out) if out else out_path(movie)
     if out.exists() and not force:
         sys.exit(f"{out} is already there; use --force to make it again.")
+    if not data.get("language"):
+        return copy_movie(results, data, movie, out, say)
     undecided = sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
-    say(f"{movie.name}: nothing is cut" + (f" ({undecided} flag(s) not decided: left in)" if undecided else "")
-        + ", so only the language is cleaned and the picture is copied as it is (minutes, not a long encode).")
     lang = data["language"]
+    say(f"{movie.name}: nothing is cut" + (f" ({undecided} flag(s) not decided: left in)" if undecided else "")
+        + (", so only the language is cleaned and the picture is copied as it is (minutes, not a long encode)."
+           if lang.get("spots") else " and ProfMute found nothing to clean, so it copies the movie as it is (minutes)."))
     try:
         fl.write_profmute_edition(data, out, say)
     except RuntimeError as e:
@@ -432,6 +435,42 @@ def language_only(results, data, movie, force, say, out=None):
                                         "part": None, "edition": fc.EDITION,
                                         "language": {k: lang.get(k) for k in ("when", "spots", "said", "speak")}})
     fc.save(results, data)
+    return out
+
+
+def copy_movie(results, data, movie, out, say=print):
+    """Nothing is cut and the language was not cleaned: the FamilyCut Edition is the movie copied as it is (the
+    picture and every sound track, minutes: nothing is encoded again), with the subtitles FamilyCut read next to it,
+    as for an edition with cuts. -> out"""
+    undecided = sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
+    say(f"{movie.name}: nothing is cut" + (f" ({undecided} flag(s) not decided: left in)" if undecided else "")
+        + " and the language is not cleaned, so the movie is copied as it is (minutes: nothing is encoded again).")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    need = movie.stat().st_size
+    if shutil.disk_usage(out.parent).free < need + 500e6:
+        sys.exit(f"Not enough free space in {out.parent}: about {need / 1e9:.1f} GB is needed.")
+    unfinished = out.with_name(out.name + ".part")
+    unfinished.unlink(missing_ok=True)
+    cmd = [fc.tool("ffmpeg"), "-y", "-v", "error", "-i", str(movie), "-map", "0:V", "-map", "0:a", "-c", "copy",
+           "-map_metadata", "0", "-map_chapters", "0", "-metadata", f"title={movie.stem} ({EDITION})",
+           "-f", "matroska", str(unfinished)]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=fc.NO_WINDOW)
+    if r.returncode or not unfinished.exists():
+        unfinished.unlink(missing_ok=True)
+        sys.exit(f"The movie could not be copied (exit {r.returncode}): " + ((r.stderr or "").strip().splitlines() or [""])[-1])
+    os.replace(unfinished, out)
+    cues = fc.cues_of(data) if data.get("srt") else []
+    if cues:
+        srt_text, _ = cut_subtitles([l for l in cues if l[2].strip()], [], 0.0, float("inf"))
+        out.with_name(out.stem + ".en.srt").write_text(srt_text, encoding="utf-8")
+    say(f"Done: {out}")
+    if cues:
+        say(f"  subtitles: {out.stem}.en.srt")
+    data.setdefault("made", []).append({"file": str(out), "when": time.strftime("%Y-%m-%d %H:%M"), "cuts": [],
+                                        "part": None, "edition": fc.EDITION, "copied": True, "language": None})
+    fc.save(results, data)
+    tell_plex(out, say)
     return out
 
 

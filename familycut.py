@@ -573,6 +573,29 @@ def cuts_chosen(data):
     return sum(1 for f in data.get("flags") or [] if (data["decisions"].get(str(f["id"])) or {}).get("action") == "cut")
 
 
+COPY_NAME = "Make an edition even when nothing needs changing"      # (the same box in ProfMute)
+
+
+def copy_unchanged():
+    """Settings: a movie with nothing to change still gets a FamilyCut Edition, a copy of it (default on), so the clean
+    library has every movie and episode."""
+    return bool(load_settings().get("copy_unchanged", True))
+
+
+def nothing_to_change(data):
+    """Nothing is cut and the language changes nothing (not cleaned, or ProfMute found nothing to clean)."""
+    return not cuts_chosen(data) and not (data.get("language") or {}).get("spots")
+
+
+def nothing_to_make(data):
+    """Why no FamilyCut Edition can be made from these results, or None."""
+    if not nothing_to_change(data) or copy_unchanged():
+        return None
+    return ("nothing is cut and " + ("ProfMute found nothing to clean" if data.get("language") else
+                                     "the language is not cleaned") +
+            f", so there is nothing to make (\"{COPY_NAME}\" is off)")
+
+
 def edition_made(data):
     """The edition last made from these results and still on the disk: {"file", "edition", ...} or None. (An edition
     deleted since is not made any more: the movie can be made again.)"""

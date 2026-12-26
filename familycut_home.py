@@ -44,6 +44,10 @@ SHOW_ONLY = {                   # the "Show" box: which movies the list shows, b
 }
 LOG_LINES = 5000               # the messages pane keeps this many lines
 MAKE_NOW = 3                   # the review screen's exit code for "make the FamilyCut Edition now"
+COPY_TIP = ("On: a movie or episode with nothing to change (nothing cut, and no language to clean) still gets a "
+            "FamilyCut Edition when you make it, a copy of it with nothing changed (minutes: nothing is encoded "
+            "again), so the clean library has every episode of a show and none go missing when you watch from "
+            "there.\nOff: Make leaves it out and says why.")
 SHUTDOWN_TIP = ("Ticked, FamilyCut shuts the PC down when the last job in the queue is done (a job you stop yourself "
                 "does not count). Windows gives two minutes' notice first (type shutdown -a in the Start menu's Run "
                 "box, or a command prompt, to stop it). You can tick or untick this while the queue runs.\n\n"
@@ -122,6 +126,13 @@ def status_of(results):
     return {"status": words, "flags": str(len(flags)), "chosen": f"{chosen} of {len(flags)}" if flags else ""}
 
 
+def shortened(lines, most=12):
+    """Lines for a message box, at most `most` of them (a whole show would not fit on the screen)."""
+    if len(lines) <= most:
+        return "\n".join(lines)
+    return "\n".join(lines[:most - 2] + [f"... and {len(lines) - most + 2} more"])
+
+
 class Home(tk.Tk):
     def __init__(self):
         super().__init__()
@@ -197,6 +208,11 @@ class Home(tk.Tk):
         self.make_btn = row2.add(ttk.Button(row2, text="Make the FamilyCut Edition", command=self.queue_makes), 0)
         self.forget_btn = row2.add(ttk.Button(row2, text="Forget the scan...", command=self.forget_scans))
         self.plan_btn = row2.add(ttk.Button(row2, text="Mark as planned", command=self.toggle_planned))
+        self.copy_unchanged = tk.BooleanVar(value=fc.copy_unchanged())
+        box = ttk.Checkbutton(right, text=fc.COPY_NAME, variable=self.copy_unchanged,
+                              command=lambda: fc.save_settings(copy_unchanged=self.copy_unchanged.get()))
+        box.pack(anchor="w", pady=(6, 0))
+        lv.Tooltip(box, COPY_TIP)
         self.guide(right).pack(anchor="w", fill="x", pady=(8, 0))
 
         self.bar = ttk.Progressbar(right, mode="determinate", maximum=1.0)
@@ -657,22 +673,25 @@ class Home(tk.Tk):
             fl.take_pending(results)
             data = fc.load(results)
             open_flags =sum(1 for f in data["flags"] if not (data["decisions"].get(str(f["id"])) or {}).get("action"))
-            if not fc.cuts_chosen(data) and not data.get("language"):
-                notes.append(f"{m.stem}: nothing is cut and the language is not cleaned, so there is nothing to make")
+            why = fc.nothing_to_make(data)
+            if why:
+                notes.append(f"{m.stem}: {why}")
                 continue
             warn = []
             if open_flags:
                 warn.append(f"{open_flags} flag(s) have no choice yet and stay in")
             if not data.get("language"):
                 warn.append("the language has not been cleaned (Clean the language)")
-            if not fc.cuts_chosen(data):
+            if fc.nothing_to_change(data):
+                warn.append("nothing needs changing, so it is copied as it is (minutes: nothing is encoded again)")
+            elif not fc.cuts_chosen(data):
                 warn.append("nothing is cut, only the language is cleaned (that takes minutes: the picture is "
                             "copied as it is)")
             ok.append((m, warn, bool(fc.edition_made(data))))
         if notes:
-            messagebox.showinfo("FamilyCut", "Not added:\n" + "\n".join(notes), parent=self)
+            messagebox.showinfo("FamilyCut", "Not added:\n" + shortened(notes), parent=self)
         warned = [f"{m.stem}: " + "; ".join(w) for m, w, _ in ok if w]
-        if warned and not messagebox.askyesno("FamilyCut", "\n".join(warned) + "\n\nMake the FamilyCut Edition"
+        if warned and not messagebox.askyesno("FamilyCut", shortened(warned) + "\n\nMake the FamilyCut Edition"
                                               + ("" if len(ok) == 1 else "s") + " anyway?", parent=self):
             return
         remade = [m for m, _, made in ok if made]
