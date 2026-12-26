@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.3 - not released yet
+## 1.0.3 - 2026-12-26
 
 - **Scan the dialogue only**, a new button next to Scan, for a movie you know has no scenes to cut: the AI reads the
   subtitles and does not look at the pictures, so it takes minutes instead of an hour. The movie's status says "(dialogue
