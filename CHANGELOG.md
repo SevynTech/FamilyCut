@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.4 - unreleased
+## 1.0.4 - 2026-12-30
 
 - Comes with ProfMute 2.0.4, which needs far less memory to speak a clean word, and so no longer crashes so easily with
   other programs open.
