@@ -279,10 +279,18 @@ def write_sound(results, data, say=print):
                     say("    " + line.strip())
             code = p.wait()
         if code:
-            raise RuntimeError("ProfMute could not write the cleaned sound (see " + str(log) + "):\n" + "\n".join(tail))
+            raise RuntimeError(crashed(code) + "ProfMute could not write the cleaned sound (see " + str(log) + "):\n" + "\n".join(tail))
         lang["written"], lang["nothing"] = key, not sound.exists()
         fc.save(results, data)
     return (sound if sound.exists() else None), (subs if subs and subs.exists() else None)
+
+
+def crashed(code):
+    """Said first when ProfMute crashed (it then says nothing itself); "" when it ended with a reason of its own."""
+    code &= 0xFFFFFFFF
+    return "" if code < 0xC0000000 else (
+        f"ProfMute crashed (Windows error 0x{code:08X}), most often because the PC ran out of memory. Close other "
+        "programs, then make it again.\n")
 
 
 def unshift(clean, original):
@@ -335,8 +343,9 @@ def write_profmute_edition(data, out, say=print):
         tail = (tail + [line])[-8:]
         if line.startswith(("Found ", "Done:", "Plex", "    said", "    Speaking")) or "failed" in line:
             say("  " + line.strip())
-    if p.wait() or not out.exists():
-        raise RuntimeError("ProfMute could not write the FamilyCut Edition:\n" + "\n".join(tail))
+    code = p.wait()
+    if code or not out.exists():
+        raise RuntimeError(crashed(code) + "ProfMute could not write the FamilyCut Edition:\n" + "\n".join(tail))
     return out
 
 

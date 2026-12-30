@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.4 - unreleased
+
+- Comes with ProfMute 2.0.4, which needs far less memory to speak a clean word, and so no longer crashes so easily with
+  other programs open.
+- **Double-click a job in the queue to see its own messages**, and why it failed, in a window of its own. It follows
+  a job that is still running, and remembers its size and place.
+- **The messages stay where you scroll them.** Scrolled up to read something, they no longer jump back to the bottom
+  with every new line; scroll back down and they follow again.
+- **A crash says so.** With the PC short of memory, a job could end without a word about why. Now the queue and the messages say that it crashed,
+  how little memory was free, and the last messages say where.
+
 ## 1.0.3 - 2026-12-26
 
 - **Scan the dialogue only**, a new button next to Scan, for a movie you know has no scenes to cut: the AI reads the

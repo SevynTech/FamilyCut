@@ -241,6 +241,8 @@ class Home(tk.Tk):
         self.qtree.configure(yscrollcommand=qscroll.set)
         qscroll.pack(side="right", fill="y")
         self.qtree.pack(side="left", fill="both", expand=True)
+        lv.Tooltip(self.qtree, "Double-click a job to see its own messages and, if it failed, why.")
+        self.qtree.bind("<Double-1>", self.open_job)
 
         pane = ttk.Frame(self.split, padding=(0, 8, 0, 0))       # the messages of every job, as ProfMute has them
         self.text = tk.Text(pane, height=6, wrap="word", state="disabled", font=("Consolas", 10),
@@ -251,6 +253,7 @@ class Home(tk.Tk):
         scroll.pack(side="right", fill="y")
         self.text.pack(side="left", fill="both", expand=True)
         self.text.configure(yscrollcommand=scroll.set)
+        self.job_win = lv.JobWindow(self, "FamilyCut", (fc.load_settings, fc.save_settings), self.text)
         self.split.add(panes, weight=3)
         self.split.add(pane, weight=1)
         self.selection_changed()
@@ -265,9 +268,12 @@ class Home(tk.Tk):
             return self.after(100, lambda: self.restore_divider(tries - 1))
         self.split.sashpos(0, max(200, min(at, height - 80)))
 
-    def log(self, line, progress=False):
-        """A line in the messages pane. progress: it replaces the progress line before it, if that was one."""
-        t = self.text
+    def log(self, line, progress=False, job=None):
+        """A line in the messages pane. progress: it replaces the progress line before it, if that was one. job: it is
+        about this job, so in its own messages too (see open_job)."""
+        if job:
+            job["log"].add(line, progress)
+        t, end = self.text, lv.follow(self.text)
         t.configure(state="normal")
         if progress and self.log_progress:
             t.delete("progress", "end-1c")
@@ -279,7 +285,8 @@ class Home(tk.Tk):
         extra = int(t.index("end-1c").split(".")[0]) - LOG_LINES
         if extra > 0:
             t.delete("1.0", f"{extra + 1}.0")
-        t.see("end")
+        if end:                     # (scrolled up to read something: left there)
+            t.see("end")
         t.configure(state="disabled")
 
     def tell(self, event, title, message, priority=notify.NORMAL, tags=()):
@@ -628,7 +635,7 @@ class Home(tk.Tk):
                     self.qtree.set(j["id"], "what", self.job_name(j))
                     return
         job = {"id": str(self.next_id), "kind": kind, "movie": Path(movie), "force": force, "state": "waiting",
-               "dialogue": dialogue}
+               "dialogue": dialogue, "log": lv.JobLog(), "error": ""}
         self.next_id += 1
         self.jobs.append(job)
         what = self.job_name(job)
@@ -759,6 +766,13 @@ class Home(tk.Tk):
                                  + "\n".join(failed), parent=self)
         self.job_note.configure(text=f"Forgot the scan of {len(forgot)} movie(s).")
 
+    def open_job(self, event):
+        """A job double-clicked in the queue: its own messages, and why it failed."""
+        job = next((j for j in self.jobs if j["id"] == self.qtree.identify_row(event.y)), None)
+        if job:
+            self.job_win.show(lambda: dict(title=self.job_name(job), state=job["state"].capitalize(), error=job["error"],
+                                           log=job["log"]))
+
     def remove_jobs(self):
         for iid in self.qtree.selection():
             job = next((j for j in self.jobs if j["id"] == iid), None)
@@ -801,7 +815,7 @@ class Home(tk.Tk):
                 ["--dialogue-only"] if job["dialogue"] else []) + [str(job["movie"])]
         else:
             cmd = [str(CONSOLE_PY), "-u", str(fc.HERE / "familycut_cut.py"), str(results)] + (["--force"] if job["force"] else [])
-        env = dict(os.environ, PYTHONIOENCODING="utf-8")
+        env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONFAULTHANDLER="1")   # (a crash then says where)
         self.proc = subprocess.Popen(cmd, cwd=str(fc.HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                      stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", env=env,
                                      creationflags=fc.NO_WINDOW)
@@ -836,8 +850,7 @@ class Home(tk.Tk):
             self.bar.configure(value=float(m2.group(1)) / 100)
         if line.strip():
             self.job_note.configure(text=f"{self.job['movie'].stem}\n{line.strip()}")
-            self.job["last"] = line.strip()
-            self.log(line.rstrip(), progress=bool(m or m2))
+            self.log(line.rstrip(), bool(m or m2), self.job)
 
     def job_done(self, code):
         job, self.job, self.proc = self.job, None, None
@@ -848,6 +861,8 @@ class Home(tk.Tk):
         else:
             state = "failed"
         job["state"] = state
+        if state == "failed":
+            job["error"] = self.why_failed(job, code)
         if job["kind"] == "make" and state != "done":     # the half-made edition ("<edition>.part"; see familycut_cut)
             try:
                 Path(str(fc.family_copy_path(job["movie"], fc.load_libraries())) + ".part").unlink(missing_ok=True)
@@ -856,8 +871,8 @@ class Home(tk.Tk):
         self.qtree.set(job["id"], "state", state.capitalize())
         self.bar.configure(value=1.0 if state == "done" else 0)
         if state == "failed":
-            self.job_note.configure(text=f"{job['movie'].stem}: failed.\n{job.get('last', '')}\n(see the log folder)")
-        self.log({"done": "Done.", "stopped": "Stopped.", "failed": "Failed (the whole log is in the log folder)."}[state])
+            self.job_note.configure(text=f"{job['movie'].stem}: failed.\n{job['error']}")
+        self.log({"done": "Done.", "stopped": "Stopped.", "failed": f"FAILED: {job['error']}"}[state], job=job)
         if job["kind"] == "scan" and state == "done":
             self.unplan(job["movie"])
         self.refresh(job["movie"], made=job["kind"] == "make" and state == "done")
@@ -872,6 +887,16 @@ class Home(tk.Tk):
         if shutting:
             self.shut_down()
 
+    @staticmethod
+    def why_failed(job, code):
+        """Why a job failed: a crash by its exit code, else what the job (or ProfMute, working for it) said."""
+        if code & 0xFFFFFFFF >= 0xC0000000:
+            return "FamilyCut's worker stopped: " + job["log"].why_ended(code)
+        said = [x.strip() for x in job["log"].text().splitlines() if x.strip()]
+        told = next((x[len("FAILED: "):] for x in reversed(said) if x.startswith("FAILED: ")), None)
+        return told or next((x for x in reversed(said) if x.startswith("ProfMute crashed")), None) or \
+            (said[-1] if said else f"it stopped with error code {code} and wrote nothing.")
+
     def shut_down(self):
         """Shut the PC down in two minutes (ProfMute's and SubSync's queues do it the same way)."""
         lv.shut_down("FamilyCut")
@@ -882,7 +907,7 @@ class Home(tk.Tk):
     def tell_job(self, job, state):
         name = job["movie"].stem
         if state == "failed":
-            return self.tell("each", f"Failed: {name}", job.get("last") or "See the log folder.", notify.HIGH, ("x",))
+            return self.tell("each", f"Failed: {name}", job["error"], notify.HIGH, ("x",))
         if state != "done":
             return
         try:
@@ -913,6 +938,8 @@ class Home(tk.Tk):
         self.tell("done", "FamilyCut's queue is done", text + ".", notify.HIGH if failed else notify.NORMAL, ("tada",))
 
     def poll(self):
+        if self.job:
+            self.job["log"].watch_memory()
         try:
             while True:
                 msg = self.lines.get_nowait()
