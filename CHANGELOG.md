@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.5 - 2026-12-30
+
+- Comes with ProfMute 2.0.5, which fixes **FamilyCut Editions that would not play on some devices.** In an edition
+  where nothing is cut and only the language is cleaned (ProfMute writes those), the sound was stored in the file
+  minutes away from the picture it goes with. Most players cope, but a device that has Plex convert the video as it
+  plays (a web browser, for example) stalled after a few seconds. Editions with scenes cut were not affected. A
+  language-only edition made before keeps the problem until it is made again (minutes, as nothing is cut).
+
 ## 1.0.4 - 2026-12-30
 
 - Comes with ProfMute 2.0.4, which needs far less memory to speak a clean word, and so no longer crashes so easily with
